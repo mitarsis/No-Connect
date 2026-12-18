@@ -1,0 +1,10 @@
+# Normalize text files, but never touch the ones that are not UTF-8/LF friendly.
+* text=auto
+*.c text eol=lf
+*.h text eol=lf
+*.md text
+*.py text
+*.ps1 text
+# build scripts are CP866 and must keep their exact bytes
+*.bat -text
+*.png binary
