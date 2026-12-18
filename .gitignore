@@ -1,0 +1,49 @@
+# build artifacts
+*.exe
+*.obj
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.map
+*.nativecodeanalysis.xml
+*.res
+
+# local data next to the exe
+*.log
+*.log.*
+*.ini
+*.ok
+*.bak
+# the node identity file is a secret: never in the repo
+meshcore-identity.txt
+# generated caches and the user's own backup: local data, not sources
+meshcore-contacts.txt
+meshcore-backup.txt
+meshcore-backup-*.txt
+meshcore-unread.txt
+meshcore-diagnostics.txt
+meshcore-room-acl.txt
+# fetched meshpic photos (see the picture viewer)
+/meshcore-pics/
+
+# screenshots and local evidence (docs/ is the exception)
+*.png
+!docs/*.png
+*.bmp
+
+# generated vector basemap (dev/make-vector.py)
+*.mcv
+
+# release artifacts (dev/release.py builds them, they are not sources)
+/dist/
+
+# harness scratch: exe copies, ini and logs of the throwaway instances
+dev/harness/run*/
+dev/shots/
+
+# downloaded map source data (Natural Earth); dev/render-world.py re-fetches it
+/dev/cache/
+
+# python bytecode from the harness scripts
+__pycache__/
