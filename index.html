@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>No Connect — клиент сети MeshCore для Windows</title>
-<meta name="description" content="No Connect — настольный клиент сети MeshCore для Windows, написанный на C под Win32 API. Windows 7 SP1 x86 и Windows 10/11, встроенный хаб из нескольких нод, картинки в переписке, каталог каналов MeshCoreTel и офлайн-карта в exe.">
+<title>No Connect — лёгкий клиент сети MeshCore для Windows</title>
+<meta name="description" content="No Connect — бесплатный настольный клиент сети MeshCore для Windows: один exe без установки, Windows 7 SP1 x86 и 10/11, встроенный хаб из нескольких нод, картинки в переписке, каналы «Мешкартеля» в пару кликов и карта без интернета.">
 <link rel="icon" href="assets/favicon.ico">
 <style>
 :root{
@@ -38,8 +38,9 @@ nav.main .links a:hover{border-color:var(--olive)}
 .hero-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:36px;align-items:center;padding:26px 0 54px}
 .kicker{display:inline-flex;align-items:center;gap:8px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--olive-dark);font-weight:700}
 .badge{display:inline-block;background:#f3d8d3;color:#8a2a20;border:1px solid #dfb0a7;border-radius:999px;padding:1px 9px;font-size:11px;letter-spacing:.04em}
-h1{font-size:clamp(32px,4.6vw,50px);line-height:1.08;margin:10px 0 14px;letter-spacing:-.02em}
-.tagline{font-size:clamp(16px,1.8vw,19px);color:#2c3730;margin:0 0 12px;max-width:58ch}
+h1{font-size:clamp(34px,4.8vw,54px);line-height:1.06;margin:10px 0 14px;letter-spacing:-.02em}
+h1 span{color:var(--olive-dark)}
+.tagline{font-size:clamp(16px,1.9vw,20px);color:#2c3730;margin:0 0 12px;max-width:58ch}
 .feature-line{color:var(--dim);margin:0 0 20px;max-width:60ch}
 .pills{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 24px;padding:0;list-style:none}
 .pills li{font-size:13px;background:#fff;border:1px solid var(--line);border-radius:999px;padding:5px 11px;color:#2b342e}
@@ -81,6 +82,14 @@ section .lead{color:var(--dim);margin:0 0 28px;max-width:72ch}
 .box ul{margin:8px 0 0;padding-left:18px}
 .box li{margin:4px 0}
 .download code{color:#fff}
+.support{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:26px 28px;box-shadow:var(--shadow);max-width:820px;margin:0 auto}
+.support h2{margin:0 0 8px}
+.support p{margin:0 0 14px;color:#39433d}
+.wallet{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#f1efe6;border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:0 0 12px}
+.wallet code{font:14px/1.4 Consolas,"Courier New",monospace;word-break:break-all;color:#1f2b25}
+.copy{font:600 13px "Segoe UI",Tahoma,Arial,sans-serif;border:1px solid #9aa77a;border-radius:7px;background:linear-gradient(180deg,#eef3dc,#d6e0b6);color:#2f3a1b;padding:8px 12px;cursor:pointer;white-space:nowrap}
+.copy:hover{filter:brightness(1.04)}
+.copy.ok{background:linear-gradient(180deg,#d8efdc,#b5dfbe);border-color:#7cb98a;color:#174a25}
 footer{border-top:1px solid var(--line);padding:26px 0 34px;color:var(--dim);font-size:13.5px}
 footer .wrap{display:flex;gap:18px;flex-wrap:wrap;align-items:center}
 footer a{color:var(--dim)}
@@ -97,6 +106,7 @@ body.lb-open{overflow:hidden}
 @media (max-width:860px){
   .hero-grid{grid-template-columns:1fr;padding-top:14px}
   .download{grid-template-columns:1fr}
+  .support{padding:20px}
 }
 </style>
 </head>
@@ -114,6 +124,7 @@ body.lb-open{overflow:hidden}
         <a href="#features">Возможности</a>
         <a href="#demos">Демо</a>
         <a href="#download">Скачать</a>
+        <a href="#support">Поддержать</a>
         <a href="https://github.com/mitarsis/No-Connect#readme">Документация</a>
         <a href="https://github.com/mitarsis/No-Connect">GitHub</a>
       </div>
@@ -121,17 +132,17 @@ body.lb-open{overflow:hidden}
     <div class="hero-grid">
       <div>
         <div class="kicker"><span class="badge">alpha</span> <span id="ver">последняя версия</span> · Windows 7 SP1 x86 / 10 / 11</div>
-        <h1>No Connect</h1>
-        <p class="tagline">Настольный клиент сети MeshCore для Windows. Написан на C под Win32 API: один исполняемый файл, без установки и внешних runtime.</p>
-        <p class="feature-line">Каналы, личные сообщения, комнаты, контакты, карта и управление нодами. Если нод несколько, встроенный хаб объединяет их в одну.</p>
+        <h1>Весь ваш <span>MeshCore</span><br>в одном окне</h1>
+        <p class="tagline"><b>No Connect</b> — лёгкий настольный клиент сети MeshCore для Windows. Каналы, личные сообщения, комнаты, карта и управление нодами — в одном приложении, которое не нужно устанавливать.</p>
+        <p class="feature-line">Скачали, распаковали, запустили. Работает на Windows 7 SP1 x86 и Windows 10/11 x64, поддерживает Wi-Fi (TCP), USB/COM и Bluetooth LE. Если нод несколько — встроенный хаб объединит их в одну общую сеть.</p>
         <ul class="pills">
-          <li><b>C</b> · Win32 API</li>
-          <li><b>Windows 7 SP1 x86</b> и 10/11 x64</li>
-          <li>Один exe, <b>без установки</b></li>
-          <li><b>Карта в exe</b> · ~10 МБ</li>
+          <li><b>Один exe</b> · без установки</li>
+          <li><b>Windows 7 SP1 x86</b> и 10/11</li>
+          <li><b>Несколько нод</b> как одна</li>
+          <li>Карта и эмодзи <b>внутри</b></li>
         </ul>
         <div class="cta">
-          <a class="btn primary" id="dl-main" href="https://github.com/mitarsis/No-Connect/releases/latest">Скачать для Windows</a>
+          <a class="btn primary" id="dl-main" href="https://github.com/mitarsis/No-Connect/releases/latest">Скачать бесплатно</a>
           <a class="btn ghost" href="https://github.com/mitarsis/No-Connect">Исходный код</a>
         </div>
         <div class="meta" id="relmeta">Бесплатно · MIT · Wi-Fi (TCP), USB/COM, Bluetooth LE (Windows 10+)</div>
@@ -141,7 +152,7 @@ body.lb-open{overflow:hidden}
           <div class="title"><span class="sq"></span> No Connect — переписки и настройки</div>
           <div class="body"><img class="zoom" src="assets/demo-main.gif" alt="Главное окно No Connect: вкладки переписок и настройки" title="Нажмите, чтобы увеличить" loading="eager"></div>
         </div>
-        <div class="caption">Вкладки переписок и настройки: Вид → Связь → Хаб. Нажмите на изображение, чтобы увеличить.</div>
+        <div class="caption">Переписки и настройки: Вид → Связь → Хаб. Нажмите на изображение, чтобы увеличить.</div>
       </div>
     </div>
   </div>
@@ -149,40 +160,40 @@ body.lb-open{overflow:hidden}
 
 <section id="features">
   <div class="wrap">
-    <h2>Возможности</h2>
-    <p class="lead">Клиент работает напрямую с companion-нодой MeshCore по TCP, USB/COM или Bluetooth LE. Ниже — что именно он умеет и на чём сделан.</p>
+    <h2>Почему выбирают No Connect</h2>
+    <p class="lead">Нативный клиент для Windows без установки и лишнего веса: открывается сразу, работает даже на старом компьютере и закрывает повседневные задачи в меше.</p>
     <div class="cards">
       <article class="card">
-        <h3><span class="ico">C</span> Нативный Win32-клиент</h3>
-        <p>Написан на C, статический CRT. Один <code>meshcore-gui.exe</code> и системные библиотеки Windows: без установщика, Electron, Qt и фоновых сервисов.</p>
+        <h3><span class="ico">C</span> Лёгкий и быстрый</h3>
+        <p>Написан на C под Win32 API: один <code>meshcore-gui.exe</code> со статической библиотекой. Никаких Electron, Qt и установщиков — распаковали и работаете.</p>
       </article>
       <article class="card">
-        <h3><span class="ico">7</span> Windows 7 SP1 x86 и 10/11 x64</h3>
-        <p>32-битный exe с подсистемой 5.01. TCP и USB/COM работают на Windows 7 SP1 и новее; Bluetooth LE — на Windows 10+ с помощником <code>meshcore-ble.exe</code>.</p>
+        <h3><span class="ico">7</span> Работает и на старом компьютере</h3>
+        <p>Windows 7 SP1 x86 поддерживается наравне с Windows 10 и 11 x64. Wi-Fi (TCP) и USB/COM работают везде, Bluetooth LE — на Windows 10+ с небольшим помощником <code>meshcore-ble.exe</code>.</p>
       </article>
       <article class="card">
-        <h3><span class="ico">▣</span> Классический интерфейс</h3>
-        <p>Скин начала 2000-х: дерево контактов, градиенты списков и лога, 2 px фаски. Иконки, портреты, маркеры и значок приложения рисуются кодом GDI, без внешних картинок.</p>
+        <h3><span class="ico">▣</span> Уютный ретро-интерфейс</h3>
+        <p>Классический скин начала 2000-х: оливковое дерево контактов, мягкие градиенты и аккуратные фаски. Иконки, портреты и маркеры нарисованы кодом — никаких разнокалиберных картинок.</p>
       </article>
       <article class="card hub">
-        <h3><span class="ico">⌘</span> Несколько нод как одна</h3>
-        <p>Встроенный хаб объединяет ноды в разных местах в одну сеть: общие контакты, каналы и сообщения без дублей, пометка «через Node_B», автоматическое переключение при падении главной ноды. Транспорты TCP, COM и BLE можно смешивать. Хаб работает внутри клиента — отдельный процесс и сервер не нужны.</p>
+        <h3><span class="ico">⌘</span> Несколько нод — один эфир</h3>
+        <p>Ноды стоят в разных местах? Встроенный хаб объединит их в одну общую сеть: общие контакты, каналы и сообщения без дублей, понятная пометка «через Node_B» и автоматическое переключение, если главная нода пропала. TCP, COM и BLE можно комбинировать — всё уже внутри клиента, без отдельных программ и серверов.</p>
       </article>
       <article class="card">
-        <h3><span class="ico">▤</span> Картинки в переписке</h3>
-        <p>Изображение из файла или буфера загружается на <code>meshpic.org</code> или <code>basepic.com</code> (при ошибке хост меняется автоматически) и отправляется ссылкой. Входящие ссылки этих хостов скачиваются и показываются в ленте; по клику открывается просмотрщик. Произвольные хосты из эфира не запрашиваются.</p>
+        <h3><span class="ico">▤</span> Картинки прямо в переписке</h3>
+        <p>Отправляйте фото из файла или буфера — клиент сам загрузит его на <code>meshpic.org</code> или <code>basepic.com</code> и переключится на запасной хост при сбое. Входящие картинки показываются прямо в ленте, по клику открываются крупнее.</p>
       </article>
       <article class="card">
-        <h3><span class="ico">#</span> Каналы из «Мешкартеля»</h3>
-        <p><b>Настройки → Каналы → «Каналы Мешкартеля…»</b>: выберите город или регион, отметьте нужные каналы из каталога MeshCoreTel с готовыми ключами (хэштег-каналы и Public) и добавьте их в слоты ноды. Список каналов самой ноды синхронизируется автоматически, в хабе — объединяется со всех нод.</p>
+        <h3><span class="ico">#</span> Каналы из «Мешкартеля» в пару кликов</h3>
+        <p>В <b>Настройках → Каналы</b> откройте <b>«Каналы Мешкартеля…»</b>, выберите свой город или регион и добавьте нужные каналы с готовыми ключами в ноду. Каналы, которые уже есть на ноде, подтягиваются автоматически, а в хабе собираются со всех нод.</p>
       </article>
       <article class="card">
-        <h3><span class="ico">◈</span> Офлайн-карта</h3>
-        <p>Векторная подложка Natural Earth 10m (~10 МБ) вшита в exe: без онлайн-тайлов, API-ключей и сетевых запросов. Три темы — «Серый», «Синий» и Matrix; маркеры нод по типам, соседи, линии связей, зум и перетаскивание.</p>
+        <h3><span class="ico">◈</span> Карта без интернета</h3>
+        <p>Подробная карта мира уже вшита в exe и занимает около 10 МБ. Она работает полностью офлайн: не нужны тайлы, API-ключи и подключение к сети. Три темы, ноды, соседи и связи — всё под рукой.</p>
       </article>
       <article class="card">
-        <h3><span class="ico">↻</span> Проверка обновлений</h3>
-        <p>При запуске клиент отправляет один HTTPS-запрос к GitHub Releases и, если доступна новая версия, предлагает открыть страницу загрузки. Автоматической установки нет. Проверку при запуске можно отключить в <b>Настройках → Вид</b>; ручная проверка — <b>«Помощь → Проверить обновления»</b>.</p>
+        <h3><span class="ico">↻</span> Обновления не пройдут мимо</h3>
+        <p>При запуске клиент сам тихо проверяет GitHub и, если вышла новая версия, предлагает открыть страницу загрузки. Ничего не ставится без вашего ведома; проверку можно отключить в <b>Настройках → Вид</b>, а вручную она доступна в <b>«Помощь → Проверить обновления»</b>.</p>
       </article>
     </div>
   </div>
@@ -191,7 +202,7 @@ body.lb-open{overflow:hidden}
 <section id="demos" style="background:linear-gradient(180deg,#e2dfd4,#ece9e0);border-top:1px solid var(--line);border-bottom:1px solid var(--line)">
   <div class="wrap">
     <h2>Демо</h2>
-    <p class="lead">Записано с клиента на синтетических данных, без живых контактов и эфира. Нажмите на изображение, чтобы открыть его в полном размере.</p>
+    <p class="lead">Короткие демонстрации клиента на тестовых данных — без живых контактов и эфира. Нажмите на любую картинку, чтобы рассмотреть её в полном размере.</p>
     <div class="demo-grid">
       <div class="win">
         <div class="title"><span class="sq"></span> Переписки и настройки</div>
@@ -213,8 +224,8 @@ body.lb-open{overflow:hidden}
   <div class="wrap">
     <div class="download">
       <div>
-        <h2>Скачать</h2>
-        <p>Портативная сборка для Windows: распакуйте архив в любую папку и запустите <code>meshcore-gui.exe</code>. Установка не требуется.</p>
+        <h2>Скачать No Connect бесплатно</h2>
+        <p>Портативная сборка для Windows: распакуйте архив в любую папку и запустите <code>meshcore-gui.exe</code>. Установка не нужна, настройки и данные остаются на вашем компьютере.</p>
         <div class="cta">
           <a class="btn primary" id="dl-zip" href="https://github.com/mitarsis/No-Connect/releases/latest">Архив последней версии</a>
           <a class="btn ghost" id="dl-page" href="https://github.com/mitarsis/No-Connect/releases/latest">Релизы и SHA256</a>
@@ -222,16 +233,27 @@ body.lb-open{overflow:hidden}
         <p class="note" style="color:#cfe5e4;margin-top:12px">Нужен только клиент — берите <code>meshcore-gui.exe</code>. Для Bluetooth LE на Windows 10+ положите рядом <code>meshcore-ble.exe</code>. На Windows 7 SP1 x86 работают TCP и USB/COM.</p>
       </div>
       <div class="box">
-        <b>Состав архива</b>
+        <b>Что внутри архива</b>
         <ul>
           <li><code>meshcore-gui.exe</code> — клиент</li>
           <li><code>meshcore-ble.exe</code> — помощник Bluetooth LE (Windows 10+)</li>
           <li><code>README.md</code>, <code>README.en.md</code></li>
-          <li><code>docs/</code>: USAGE, ROOM, NODE, BLE, DEVELOPMENT, лицензия Noto Emoji</li>
-          <li><code>meshcore-gui.ini.example</code></li>
+          <li><code>docs/</code>: руководство, комнаты, ноды, BLE, разработка</li>
+          <li>пример настроек <code>meshcore-gui.ini.example</code></li>
           <li>демо-изображения и логотипы</li>
         </ul>
       </div>
+    </div>
+  </div>
+</section>
+
+<section id="support" style="padding-top:0">
+  <div class="wrap">
+    <div class="support">
+      <h2>Поддержать автора</h2>
+      <p>No Connect распространяется <b>бесплатно</b> по лицензии MIT: пользуйтесь, копируйте и изучайте код без подписки, рекламы и платных версий. Если проект вам пригодился и есть желание отблагодарить автора — можно перевести крипту в любой EVM-совместимой сети (Ethereum, Polygon, BNB Chain, Arbitrum и др.) на кошелёк:</p>
+      <div class="wallet"><code id="wallet">0xf410F934d25D4Ee7b6c29Bc0281824cdeb08ee72</code><button class="copy" id="copy-wallet" type="button">Скопировать адрес</button></div>
+      <p class="note" style="margin:0">Это целиком по желанию — программа остаётся бесплатной и открытой в любом случае.</p>
     </div>
   </div>
 </section>
@@ -329,6 +351,30 @@ body.lb-open{overflow:hidden}
   document.addEventListener('keydown', function(e){
     if (e.key === 'Escape' && lb.classList.contains('open')) closeLb();
   });
+
+  /* copy wallet address */
+  var wallet = document.getElementById('wallet');
+  var copyBtn = document.getElementById('copy-wallet');
+  if (wallet && copyBtn) {
+    copyBtn.addEventListener('click', function(){
+      var text = wallet.textContent.trim();
+      function ok() {
+        copyBtn.textContent = 'Скопировано';
+        copyBtn.classList.add('ok');
+        setTimeout(function(){ copyBtn.textContent = 'Скопировать адрес'; copyBtn.classList.remove('ok'); }, 1800);
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(ok, function(){ fallback(); });
+      } else { fallback(); }
+      function fallback() {
+        try {
+          var r = document.createRange(); r.selectNodeContents(wallet);
+          var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+          if (document.execCommand('copy')) ok();
+        } catch (e) {}
+      }
+    });
+  }
 })();
 </script>
 </body>
