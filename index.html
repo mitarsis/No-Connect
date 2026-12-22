@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>No Connect — лёгкий клиент сети MeshCore для Windows</title>
-<meta name="description" content="No Connect — лёгкий настольный клиент сети MeshCore для Windows, написанный на чистом C: Windows 7 SP1 x86 и Windows 10/11, ретро-интерфейс, встроенный хаб из нескольких нод, картинки в чате, каталог каналов «Мешкартель» и офлайн-карта без подгрузки.">
+<title>No Connect — клиент сети MeshCore для Windows</title>
+<meta name="description" content="No Connect — настольный клиент сети MeshCore для Windows, написанный на C под Win32 API. Windows 7 SP1 x86 и Windows 10/11, встроенный хаб из нескольких нод, картинки в переписке, каталог каналов MeshCoreTel и офлайн-карта в exe.">
 <link rel="icon" href="assets/favicon.ico">
 <style>
 :root{
   --bg:#e9e7df; --face:#f3f1ea; --panel:#fbfaf5; --ink:#1c2320; --dim:#5d665f;
-  --line:#b9b6aa; --line-soft:#d8d5c8; --olive:#6b7a3a; --olive-dark:#465325;
-  --teal:#2f6f73; --teal-dark:#1f4d50; --map:#07140f; --map-ink:#7dffab;
-  --accent:#b03a2e; --radius:10px; --shadow:0 10px 30px rgba(28,35,32,.12);
+  --line:#b9b6aa; --olive:#6b7a3a; --olive-dark:#465325;
+  --teal:#2f6f73; --teal-dark:#1f4d50;
+  --radius:10px; --shadow:0 10px 30px rgba(28,35,32,.12);
 }
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
@@ -19,15 +19,14 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Segoe UI",Ta
 a{color:var(--teal-dark)}
 img{max-width:100%;display:block}
 .wrap{max-width:1120px;margin:0 auto;padding:0 20px}
-/* classic titlebar strip on top */
 .topbar{background:linear-gradient(90deg,var(--teal-dark),var(--teal));color:#fff;font-size:13px;padding:6px 0}
 .topbar .wrap{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .topbar .dot{width:10px;height:10px;border-radius:50%;background:#7ad0a0;box-shadow:0 0 0 2px rgba(255,255,255,.35)}
 .topbar a{color:#eaf6f5;text-decoration:none;margin-left:auto}
 .topbar a:hover{text-decoration:underline}
 header.hero{background:
-  radial-gradient(900px 420px at 15% -10%, rgba(107,122,58,.22), transparent 60%),
-  radial-gradient(700px 360px at 95% 0%, rgba(47,111,115,.18), transparent 60%),
+  radial-gradient(900px 420px at 15% -10%, rgba(107,122,58,.18), transparent 60%),
+  radial-gradient(700px 360px at 95% 0%, rgba(47,111,115,.15), transparent 60%),
   linear-gradient(180deg,#f7f5ef,#e9e7df);
   border-bottom:1px solid var(--line)}
 nav.main{display:flex;align-items:center;gap:18px;padding:16px 0;flex-wrap:wrap}
@@ -37,13 +36,13 @@ nav.main .links{display:flex;gap:16px;flex-wrap:wrap;margin-left:auto;font-size:
 nav.main .links a{text-decoration:none;color:var(--ink);padding:4px 2px;border-bottom:2px solid transparent}
 nav.main .links a:hover{border-color:var(--olive)}
 .hero-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:36px;align-items:center;padding:26px 0 54px}
-.kicker{display:inline-flex;align-items:center;gap:8px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--olive-dark);font-weight:700}
+.kicker{display:inline-flex;align-items:center;gap:8px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--olive-dark);font-weight:700}
 .badge{display:inline-block;background:#f3d8d3;color:#8a2a20;border:1px solid #dfb0a7;border-radius:999px;padding:1px 9px;font-size:11px;letter-spacing:.04em}
-h1{font-size:clamp(34px,5vw,56px);line-height:1.05;margin:10px 0 12px;letter-spacing:-.02em}
-.tagline{font-size:clamp(17px,2vw,21px);color:#2c3730;margin:0 0 14px;max-width:56ch}
-.feature-line{color:var(--dim);margin:0 0 20px;max-width:58ch}
+h1{font-size:clamp(32px,4.6vw,50px);line-height:1.08;margin:10px 0 14px;letter-spacing:-.02em}
+.tagline{font-size:clamp(16px,1.8vw,19px);color:#2c3730;margin:0 0 12px;max-width:58ch}
+.feature-line{color:var(--dim);margin:0 0 20px;max-width:60ch}
 .pills{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 24px;padding:0;list-style:none}
-.pills li{font-size:13px;background:#fff;border:1px solid var(--line);border-radius:999px;padding:5px 11px;box-shadow:0 1px 0 #fff inset;color:#2b342e}
+.pills li{font-size:13px;background:#fff;border:1px solid var(--line);border-radius:999px;padding:5px 11px;color:#2b342e}
 .pills li b{color:var(--olive-dark)}
 .cta{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
 .btn{display:inline-flex;align-items:center;gap:9px;text-decoration:none;font-weight:700;font-size:15px;border-radius:8px;padding:12px 18px;border:1px solid rgba(0,0,0,.12);box-shadow:0 2px 0 rgba(0,0,0,.12)}
@@ -52,39 +51,49 @@ h1{font-size:clamp(34px,5vw,56px);line-height:1.05;margin:10px 0 12px;letter-spa
 .btn.ghost{background:linear-gradient(180deg,#ffffff,#eeece3);color:var(--ink)}
 .btn.ghost:hover{background:#fff}
 .meta{font-size:12.5px;color:var(--dim);margin-top:10px}
-/* retro window framing for the hero demo */
 .win{border:2px solid #8f8b7c;border-radius:8px;background:var(--face);box-shadow:var(--shadow);overflow:hidden}
-.win .title{display:flex;align-items:center;gap:8px;padding:6px 10px;background:linear-gradient(180deg,#4f8488,#2f6f73);color:#fff;font-size:12.5px;font-weight:700;letter-spacing:.01em}
+.win .title{display:flex;align-items:center;gap:8px;padding:6px 10px;background:linear-gradient(180deg,#4f8488,#2f6f73);color:#fff;font-size:12.5px;font-weight:700}
 .win .title .sq{width:12px;height:12px;border-radius:2px;background:#f3f1ea;border:1px solid #1f4d50}
 .win .body{padding:6px;background:#e6e3d8}
-.win .body img{border:1px solid #9a9789;border-radius:3px}
+.win .body img{border:1px solid #9a9789;border-radius:3px;width:100%}
+img.zoom{cursor:zoom-in;transition:filter .15s}
+img.zoom:hover{filter:brightness(1.03)}
 .caption{font-size:12px;color:var(--dim);margin-top:8px;text-align:center}
 section{padding:56px 0}
-section h2{font-size:clamp(24px,3vw,34px);margin:0 0 8px;letter-spacing:-.01em}
-section .lead{color:var(--dim);margin:0 0 28px;max-width:70ch}
+section h2{font-size:clamp(24px,3vw,32px);margin:0 0 8px;letter-spacing:-.01em}
+section .lead{color:var(--dim);margin:0 0 28px;max-width:72ch}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px 18px 16px;box-shadow:0 1px 0 #fff inset,0 4px 14px rgba(28,35,32,.06)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px 18px 16px;box-shadow:0 1px 0 #fff inset,0 4px 14px rgba(28,35,32,.05)}
 .card h3{display:flex;align-items:center;gap:9px;font-size:17px;margin:0 0 7px}
 .card h3 .ico{width:26px;height:26px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;font-size:14px;background:linear-gradient(180deg,#e6edc8,#cfdaa0);border:1px solid #b3bf7d;color:#3f4b1f;flex:none}
 .card p{margin:0;color:#39433d;font-size:14.5px}
+.card code{font-size:13px}
 .card.hub{border-color:#9fb0c4;background:linear-gradient(180deg,#f8fbff,#eef4fa)}
 .card.hub h3 .ico{background:linear-gradient(180deg,#cfe4f7,#9dc3e6);border-color:#7aa8d0;color:#16405f}
-.demo-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px}
-.demo-grid .win .body img{width:100%}
+.demo-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px;align-items:start}
 .download{background:linear-gradient(135deg,#1f4d50,#2f6f73);color:#fff;border-radius:14px;padding:28px;box-shadow:var(--shadow);display:grid;grid-template-columns:1.2fr .8fr;gap:24px;align-items:center}
 .download h2{color:#fff;margin:0 0 6px}
-.download p{color:#d9eceb;margin:0 0 16px;max-width:56ch}
+.download p{color:#d9eceb;margin:0 0 16px;max-width:58ch}
 .download .btn.primary{background:linear-gradient(180deg,#9fb15a,#6b7a3a);border-color:#3f4b1f}
 .download .btn.ghost{background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.35)}
 .box{background:rgba(0,0,0,.18);border:1px solid rgba(255,255,255,.22);border-radius:10px;padding:14px 16px;font-size:13.5px;color:#e8f4f3}
 .box b{color:#fff}
 .box ul{margin:8px 0 0;padding-left:18px}
 .box li{margin:4px 0}
+.download code{color:#fff}
 footer{border-top:1px solid var(--line);padding:26px 0 34px;color:var(--dim);font-size:13.5px}
 footer .wrap{display:flex;gap:18px;flex-wrap:wrap;align-items:center}
 footer a{color:var(--dim)}
 footer .right{margin-left:auto}
 .note{font-size:12.5px;color:var(--dim)}
+/* click-to-enlarge lightbox */
+.lightbox{position:fixed;inset:0;z-index:1000;background:rgba(10,14,12,.88);display:none;align-items:center;justify-content:center;padding:28px 20px 44px;cursor:zoom-out}
+.lightbox.open{display:flex}
+.lightbox img{max-width:min(1280px,96vw);max-height:calc(100vh - 96px);width:auto;height:auto;border:1px solid rgba(255,255,255,.28);border-radius:6px;box-shadow:0 24px 70px rgba(0,0,0,.55);background:#111;cursor:zoom-out}
+.lightbox .lb-close{position:absolute;top:12px;right:16px;width:38px;height:38px;border-radius:8px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.1);color:#fff;font-size:22px;line-height:34px;text-align:center;cursor:pointer}
+.lightbox .lb-close:hover{background:rgba(255,255,255,.2)}
+.lightbox .lb-cap{position:absolute;left:20px;right:20px;bottom:12px;text-align:center;color:#dfe7e3;font-size:13px}
+body.lb-open{overflow:hidden}
 @media (max-width:860px){
   .hero-grid{grid-template-columns:1fr;padding-top:14px}
   .download{grid-template-columns:1fr}
@@ -93,7 +102,7 @@ footer .right{margin-left:auto}
 </head>
 <body>
 <div class="topbar">
-  <div class="wrap"><span class="dot"></span><span>No Connect · alpha-клиент сети MeshCore для Windows</span>
+  <div class="wrap"><span class="dot"></span><span>No Connect · клиент сети MeshCore для Windows</span>
   <a href="https://github.com/mitarsis/No-Connect/blob/main/README.en.md">English description ↗</a></div>
 </div>
 
@@ -112,27 +121,27 @@ footer .right{margin-left:auto}
     <div class="hero-grid">
       <div>
         <div class="kicker"><span class="badge">alpha</span> <span id="ver">последняя версия</span> · Windows 7 SP1 x86 / 10 / 11</div>
-        <h1>Весь эфир MeshCore<br>в одном лёгком окне</h1>
-        <p class="tagline"><b>No Connect</b> — настольный клиент сети MeshCore, написанный на чистом C под Win32 API. Один exe без установки, Electron и внешних runtime.</p>
-        <p class="feature-line">Ретро-интерфейс в духе 2000-х, встроенный хаб из нескольких нод, картинки прямо в чате, каталог каналов «Мешкартель» и офлайн-карта, которой не нужна подгрузка.</p>
+        <h1>No Connect</h1>
+        <p class="tagline">Настольный клиент сети MeshCore для Windows. Написан на C под Win32 API: один исполняемый файл, без установки и внешних runtime.</p>
+        <p class="feature-line">Каналы, личные сообщения, комнаты, контакты, карта и управление нодами. Если нод несколько, встроенный хаб объединяет их в одну.</p>
         <ul class="pills">
-          <li><b>Чистый C</b> · Win32</li>
-          <li><b>Win7 SP1 x86</b> + Win10/11</li>
+          <li><b>C</b> · Win32 API</li>
+          <li><b>Windows 7 SP1 x86</b> и 10/11 x64</li>
           <li>Один exe, <b>без установки</b></li>
-          <li><b>Офлайн-карта</b> ~10 МБ</li>
+          <li><b>Карта в exe</b> · ~10 МБ</li>
         </ul>
         <div class="cta">
-          <a class="btn primary" id="dl-main" href="https://github.com/mitarsis/No-Connect/releases/latest">⬇ Скачать для Windows</a>
-          <a class="btn ghost" href="https://github.com/mitarsis/No-Connect">Исходники на GitHub</a>
+          <a class="btn primary" id="dl-main" href="https://github.com/mitarsis/No-Connect/releases/latest">Скачать для Windows</a>
+          <a class="btn ghost" href="https://github.com/mitarsis/No-Connect">Исходный код</a>
         </div>
-        <div class="meta" id="relmeta">Бесплатно · MIT · Windows 7 SP1 x86 и Windows 10/11 x64 · Wi-Fi (TCP), USB/COM, Bluetooth LE*</div>
+        <div class="meta" id="relmeta">Бесплатно · MIT · Wi-Fi (TCP), USB/COM, Bluetooth LE (Windows 10+)</div>
       </div>
       <div>
         <div class="win">
-          <div class="title"><span class="sq"></span> No Connect — чат рядом и настройки</div>
-          <div class="body"><img src="assets/demo-main.gif" alt="Демо окна No Connect: вкладки чата и настройки" loading="eager"></div>
+          <div class="title"><span class="sq"></span> No Connect — переписки и настройки</div>
+          <div class="body"><img class="zoom" src="assets/demo-main.gif" alt="Главное окно No Connect: вкладки переписок и настройки" title="Нажмите, чтобы увеличить" loading="eager"></div>
         </div>
-        <div class="caption">Живое демо: вкладки «Чат рядом» и настройки (Вид → Связь → Хаб)</div>
+        <div class="caption">Вкладки переписок и настройки: Вид → Связь → Хаб. Нажмите на изображение, чтобы увеличить.</div>
       </div>
     </div>
   </div>
@@ -140,40 +149,40 @@ footer .right{margin-left:auto}
 
 <section id="features">
   <div class="wrap">
-    <h2>Почему No Connect</h2>
-    <p class="lead">Не ещё одна обёртка над браузером, а настоящий нативный клиент: маленький, быстрый, работающий даже там, где современные стеки уже не запускаются.</p>
+    <h2>Возможности</h2>
+    <p class="lead">Клиент работает напрямую с companion-нодой MeshCore по TCP, USB/COM или Bluetooth LE. Ниже — что именно он умеет и на чём сделан.</p>
     <div class="cards">
       <article class="card">
-        <h3><span class="ico">C</span> Чистый C и Win32</h3>
-        <p>Статический CRT, один <code>meshcore-gui.exe</code>, только системные библиотеки Windows — без установки, фреймворков и фоновых сервисов. Мгновенный старт и низкие требования к железу.</p>
+        <h3><span class="ico">C</span> Нативный Win32-клиент</h3>
+        <p>Написан на C, статический CRT. Один <code>meshcore-gui.exe</code> и системные библиотеки Windows: без установщика, Electron, Qt и фоновых сервисов.</p>
       </article>
       <article class="card">
-        <h3><span class="ico">7</span> Windows 7 SP1 x86 и новее</h3>
-        <p>32-битный exe с подсистемой 5.01 запускается и на старом Windows 7 SP1 x86, и на Windows 10/11 x64. TCP и USB/COM работают везде, Bluetooth LE — на Windows 10+ с помощником.</p>
+        <h3><span class="ico">7</span> Windows 7 SP1 x86 и 10/11 x64</h3>
+        <p>32-битный exe с подсистемой 5.01. TCP и USB/COM работают на Windows 7 SP1 и новее; Bluetooth LE — на Windows 10+ с помощником <code>meshcore-ble.exe</code>.</p>
       </article>
       <article class="card">
-        <h3><span class="ico">▣</span> Ретро-интерфейс</h3>
-        <p>Классический скин начала 2000-х: оливковое дерево контактов, мягкие градиенты, 2 px фаски. Иконки, портреты, маркеры и эмблема нарисованы кодом GDI — не нужны внешние картинки.</p>
+        <h3><span class="ico">▣</span> Классический интерфейс</h3>
+        <p>Скин начала 2000-х: дерево контактов, градиенты списков и лога, 2 px фаски. Иконки, портреты, маркеры и значок приложения рисуются кодом GDI, без внешних картинок.</p>
       </article>
       <article class="card hub">
-        <h3><span class="ico">⌘</span> Несколько нод — один эфир</h3>
-        <p>Встроенный хаб объединяет ноды в разных местах в одну сеть: <b>общие контакты, каналы и сообщения без дублей</b>, пометка «через Node_B», автоматическое переключение при падении главной ноды. Транспорты TCP/COM/BLE можно смешивать — всё внутри клиента, без отдельного процесса и сервера.</p>
+        <h3><span class="ico">⌘</span> Несколько нод как одна</h3>
+        <p>Встроенный хаб объединяет ноды в разных местах в одну сеть: общие контакты, каналы и сообщения без дублей, пометка «через Node_B», автоматическое переключение при падении главной ноды. Транспорты TCP, COM и BLE можно смешивать. Хаб работает внутри клиента — отдельный процесс и сервер не нужны.</p>
       </article>
       <article class="card">
-        <h3><span class="ico">🖼</span> Картинки прямо в чате</h3>
-        <p>Снимок из файла или буфера загружается на <code>meshpic.org</code> или <code>basepic.com</code> (при сбое хост меняется сам) и уходит ссылкой. Входящие ссылки этих хостов подгружаются автоматически и показываются картинкой прямо в ленте, по клику открываются в окне просмотра.</p>
+        <h3><span class="ico">▤</span> Картинки в переписке</h3>
+        <p>Изображение из файла или буфера загружается на <code>meshpic.org</code> или <code>basepic.com</code> (при ошибке хост меняется автоматически) и отправляется ссылкой. Входящие ссылки этих хостов скачиваются и показываются в ленте; по клику открывается просмотрщик. Произвольные хосты из эфира не запрашиваются.</p>
       </article>
       <article class="card">
         <h3><span class="ico">#</span> Каналы из «Мешкартеля»</h3>
-        <p>В Настройках → Каналы выберите город или регион — клиент подтянет каталог каналов MeshCoreTel с готовыми ключами (хэштег-каналы и Public), отметите нужные и добавите в слоты ноды. Список каналов самой ноды и хаба синхронизируется автоматически.</p>
+        <p><b>Настройки → Каналы → «Каналы Мешкартеля…»</b>: выберите город или регион, отметьте нужные каналы из каталога MeshCoreTel с готовыми ключами (хэштег-каналы и Public) и добавьте их в слоты ноды. Список каналов самой ноды синхронизируется автоматически, в хабе — объединяется со всех нод.</p>
       </article>
       <article class="card">
-        <h3><span class="ico">🗺</span> Карта без подгрузки</h3>
-        <p>Лёгкая векторная подложка всего мира (Natural Earth 10m, ~10 МБ) вшита в exe: никаких онлайн-тайлов, API-ключей и сетевых запросов. Три темы — «Серый», «Синий» и Matrix, ноды, соседи, линии связей, офлайн-отрисовка.</p>
+        <h3><span class="ico">◈</span> Офлайн-карта</h3>
+        <p>Векторная подложка Natural Earth 10m (~10 МБ) вшита в exe: без онлайн-тайлов, API-ключей и сетевых запросов. Три темы — «Серый», «Синий» и Matrix; маркеры нод по типам, соседи, линии связей, зум и перетаскивание.</p>
       </article>
       <article class="card">
         <h3><span class="ico">↻</span> Проверка обновлений</h3>
-        <p>При запуске клиент тихо спрашивает GitHub Releases и, если вышла новая версия, предлагает открыть страницу загрузки. Ничего не скачивается само; проверку можно выключить, а вручную она доступна в «Помощь → Проверить обновления».</p>
+        <p>При запуске клиент отправляет один HTTPS-запрос к GitHub Releases и, если доступна новая версия, предлагает открыть страницу загрузки. Автоматической установки нет. Проверку при запуске можно отключить в <b>Настройках → Вид</b>; ручная проверка — <b>«Помощь → Проверить обновления»</b>.</p>
       </article>
     </div>
   </div>
@@ -182,19 +191,19 @@ footer .right{margin-left:auto}
 <section id="demos" style="background:linear-gradient(180deg,#e2dfd4,#ece9e0);border-top:1px solid var(--line);border-bottom:1px solid var(--line)">
   <div class="wrap">
     <h2>Демо</h2>
-    <p class="lead">Настоящий клиент на синтетических демо-данных — без живых контактов и эфира.</p>
+    <p class="lead">Записано с клиента на синтетических данных, без живых контактов и эфира. Нажмите на изображение, чтобы открыть его в полном размере.</p>
     <div class="demo-grid">
       <div class="win">
-        <div class="title"><span class="sq"></span> Главное окно и настройки</div>
-        <div class="body"><img src="assets/demo-main.gif" alt="Главное окно No Connect и вкладки настроек" loading="lazy"></div>
+        <div class="title"><span class="sq"></span> Переписки и настройки</div>
+        <div class="body"><img class="zoom" src="assets/demo-main.gif" alt="Главное окно No Connect и вкладки настроек" title="Нажмите, чтобы увеличить" loading="lazy"></div>
       </div>
       <div class="win">
-        <div class="title"><span class="sq"></span> Каналы: сообщения приходят вживую</div>
-        <div class="body"><img src="assets/demo-channels.gif" alt="Каналы No Connect с входящими сообщениями" loading="lazy"></div>
+        <div class="title"><span class="sq"></span> Каналы: входящие сообщения</div>
+        <div class="body"><img class="zoom" src="assets/demo-channels.gif" alt="Каналы No Connect: сообщения приходят в реальном времени" title="Нажмите, чтобы увеличить" loading="lazy"></div>
       </div>
       <div class="win">
-        <div class="title"><span class="sq"></span> Карта сети без интернета</div>
-        <div class="body"><img src="assets/demo-map.gif" alt="Офлайн-карта сети No Connect" loading="lazy"></div>
+        <div class="title"><span class="sq"></span> Карта: 44 демо-узла</div>
+        <div class="body"><img class="zoom" src="assets/demo-map.gif" alt="Офлайн-карта сети No Connect: 44 демо-узла, зум и подсказки" title="Нажмите, чтобы увеличить" loading="lazy"></div>
       </div>
     </div>
   </div>
@@ -204,23 +213,23 @@ footer .right{margin-left:auto}
   <div class="wrap">
     <div class="download">
       <div>
-        <h2>Скачать No Connect</h2>
+        <h2>Скачать</h2>
         <p>Портативная сборка для Windows: распакуйте архив в любую папку и запустите <code>meshcore-gui.exe</code>. Установка не требуется.</p>
         <div class="cta">
-          <a class="btn primary" id="dl-zip" href="https://github.com/mitarsis/No-Connect/releases/latest">⬇ NoConnect-win32.zip</a>
-          <a class="btn ghost" id="dl-page" href="https://github.com/mitarsis/No-Connect/releases/latest">Все релизы и SHA256</a>
+          <a class="btn primary" id="dl-zip" href="https://github.com/mitarsis/No-Connect/releases/latest">Архив последней версии</a>
+          <a class="btn ghost" id="dl-page" href="https://github.com/mitarsis/No-Connect/releases/latest">Релизы и SHA256</a>
         </div>
-        <p class="note" style="color:#cfe5e4;margin-top:12px">Только клиент: <code>meshcore-gui.exe</code>; для Bluetooth LE на Windows 10+ положите рядом <code>meshcore-ble.exe</code>. Bluetooth LE требует Windows 10+; TCP и USB/COM работают и на Windows 7 SP1 x86.</p>
+        <p class="note" style="color:#cfe5e4;margin-top:12px">Нужен только клиент — берите <code>meshcore-gui.exe</code>. Для Bluetooth LE на Windows 10+ положите рядом <code>meshcore-ble.exe</code>. На Windows 7 SP1 x86 работают TCP и USB/COM.</p>
       </div>
       <div class="box">
-        <b>В архиве</b>
+        <b>Состав архива</b>
         <ul>
           <li><code>meshcore-gui.exe</code> — клиент</li>
-          <li><code>meshcore-ble.exe</code> — помощник Bluetooth LE (Win10+)</li>
-          <li><code>README.md</code> / <code>README.en.md</code></li>
-          <li><code>docs/USAGE.md</code>, <code>ROOM.md</code>, <code>NODE.md</code>, <code>BLE.md</code>, <code>DEVELOPMENT.md</code></li>
-          <li>пример настроек <code>meshcore-gui.ini.example</code></li>
-          <li>демо-гифки и логотипы</li>
+          <li><code>meshcore-ble.exe</code> — помощник Bluetooth LE (Windows 10+)</li>
+          <li><code>README.md</code>, <code>README.en.md</code></li>
+          <li><code>docs/</code>: USAGE, ROOM, NODE, BLE, DEVELOPMENT, лицензия Noto Emoji</li>
+          <li><code>meshcore-gui.ini.example</code></li>
+          <li>демо-изображения и логотипы</li>
         </ul>
       </div>
     </div>
@@ -234,47 +243,92 @@ footer .right{margin-left:auto}
     <a href="https://github.com/mitarsis/No-Connect/blob/main/README.md">README</a>
     <a href="https://github.com/mitarsis/No-Connect/blob/main/README.en.md">English</a>
     <a href="https://github.com/mitarsis/No-Connect/blob/main/docs/USAGE.md">Руководство</a>
-    <span class="right">Сделано на чистом C и Win32</span>
+    <span class="right">C · Win32 API</span>
   </div>
 </footer>
 
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Увеличенное изображение">
+  <div class="lb-close" id="lb-close" role="button" tabindex="0" aria-label="Закрыть">×</div>
+  <img id="lb-img" alt="">
+  <div class="lb-cap" id="lb-cap"></div>
+</div>
+
 <script>
 (function(){
+  /* latest release tag and asset links */
   var api = 'https://api.github.com/repos/mitarsis/No-Connect/releases/latest';
   var ver = document.getElementById('ver');
   var meta = document.getElementById('relmeta');
   var dlMain = document.getElementById('dl-main');
   var dlZip = document.getElementById('dl-zip');
   var dlPage = document.getElementById('dl-page');
-  if (!window.fetch) return;
-  fetch(api, {headers: {'Accept': 'application/vnd.github+json'}}).then(function(r){
-    if (!r.ok) throw new Error('http ' + r.status);
-    return r.json();
-  }).then(function(rel){
-    if (!rel || !rel.tag_name) return;
-    var tag = rel.tag_name;
-    ver.textContent = 'версия ' + tag;
-    var assets = rel.assets || [];
-    var zip = null, exe = null;
-    for (var i = 0; i < assets.length; i++) {
-      var n = assets[i].name || '';
-      if (/\.zip$/i.test(n)) zip = assets[i];
-      if (/^meshcore-gui\.exe$/i.test(n)) exe = assets[i];
-    }
-    if (zip && zip.browser_download_url) {
-      dlZip.href = zip.browser_download_url;
-      dlZip.textContent = '⬇ ' + zip.name;
-      dlMain.href = zip.browser_download_url;
-    } else if (exe && exe.browser_download_url) {
-      dlMain.href = exe.browser_download_url;
-    }
-    if (rel.html_url) dlPage.href = rel.html_url;
-    if (rel.published_at) {
-      var d = new Date(rel.published_at);
-      var ds = ('0' + d.getDate()).slice(-2) + '.' + ('0' + (d.getMonth() + 1)).slice(-2) + '.' + d.getFullYear();
-      meta.textContent = 'Релиз ' + tag + ' от ' + ds + ' · бесплатно · MIT · Windows 7 SP1 x86 и Windows 10/11 x64 · Wi-Fi (TCP), USB/COM, Bluetooth LE*';
-    }
-  }).catch(function(){ /* offline: keep static links to releases/latest */ });
+  if (window.fetch) {
+    fetch(api, {headers: {'Accept': 'application/vnd.github+json'}}).then(function(r){
+      if (!r.ok) throw new Error('http ' + r.status);
+      return r.json();
+    }).then(function(rel){
+      if (!rel || !rel.tag_name) return;
+      var tag = rel.tag_name;
+      ver.textContent = 'версия ' + tag;
+      var assets = rel.assets || [];
+      var zip = null, exe = null;
+      for (var i = 0; i < assets.length; i++) {
+        var n = assets[i].name || '';
+        if (/\.zip$/i.test(n)) zip = assets[i];
+        if (/^meshcore-gui\.exe$/i.test(n)) exe = assets[i];
+      }
+      if (zip && zip.browser_download_url) {
+        dlZip.href = zip.browser_download_url;
+        dlZip.textContent = zip.name;
+        dlMain.href = zip.browser_download_url;
+      } else if (exe && exe.browser_download_url) {
+        dlMain.href = exe.browser_download_url;
+      }
+      if (rel.html_url) dlPage.href = rel.html_url;
+      if (rel.published_at) {
+        var d = new Date(rel.published_at);
+        var ds = ('0' + d.getDate()).slice(-2) + '.' + ('0' + (d.getMonth() + 1)).slice(-2) + '.' + d.getFullYear();
+        meta.textContent = 'Релиз ' + tag + ' от ' + ds + ' · бесплатно · MIT · Wi-Fi (TCP), USB/COM, Bluetooth LE (Windows 10+)';
+      }
+    }).catch(function(){});
+  }
+
+  /* lightbox: click a demo image to open it at full size */
+  var lb = document.getElementById('lightbox');
+  var lbImg = document.getElementById('lb-img');
+  var lbCap = document.getElementById('lb-cap');
+  var lbClose = document.getElementById('lb-close');
+  function openLb(img) {
+    lbImg.src = img.currentSrc || img.src;
+    lbImg.alt = img.alt || '';
+    var win = img.closest('.win');
+    var t = win ? win.querySelector('.title') : null;
+    lbCap.textContent = t ? t.textContent.trim() : (img.alt || '');
+    lb.classList.add('open');
+    document.body.classList.add('lb-open');
+    lbClose.focus();
+  }
+  function closeLb() {
+    lb.classList.remove('open');
+    document.body.classList.remove('lb-open');
+    lbImg.removeAttribute('src');
+  }
+  var zooms = document.querySelectorAll('img.zoom');
+  for (var i = 0; i < zooms.length; i++) {
+    zooms[i].setAttribute('tabindex', '0');
+    zooms[i].setAttribute('role', 'button');
+    zooms[i].addEventListener('click', function(){ openLb(this); });
+    zooms[i].addEventListener('keydown', function(e){
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openLb(this); }
+    });
+  }
+  lb.addEventListener('click', closeLb);
+  lbClose.addEventListener('keydown', function(e){
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); closeLb(); }
+  });
+  document.addEventListener('keydown', function(e){
+    if (e.key === 'Escape' && lb.classList.contains('open')) closeLb();
+  });
 })();
 </script>
 </body>
