@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>No Connect — клиент сети MeshCore для Windows</title>
-<meta name="description" content="No Connect — бесплатный настольный клиент для ноды MeshCore на Windows. Написан на C под Win32 API, работает на Windows 7 SP1 и Windows 10/11. Каналы, личные сообщения, комнаты, карта без интернета, встроенный хаб из нескольких нод и каталог каналов «Мешкартель».">
+<meta name="description" content="No Connect — бесплатный настольный клиент для ноды MeshCore на Windows. Написан на C под Win32 API: один exe, без WebView2 и установщика. Работает на Windows 7 SP1 и Windows 10/11. Каналы, личные сообщения, комнаты, карта без интернета, встроенный хаб из нескольких нод и каталог каналов «Мешкартель».">
 <link rel="canonical" href="https://mitarsis.github.io/No-Connect/">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://mitarsis.github.io/No-Connect/">
 <meta property="og:title" content="No Connect — клиент сети MeshCore для Windows">
-<meta property="og:description" content="Каналы, личные сообщения, комнаты, карта и настройки ноды MeshCore в одном окне. Windows 7 SP1 x86 и Windows 10/11, один exe без установки.">
+<meta property="og:description" content="Каналы, личные сообщения, комнаты, карта и настройки ноды MeshCore в одном окне. Windows 7 SP1 x86 и Windows 10/11, один exe — без WebView2 и установщика.">
 <meta property="og:image" content="https://mitarsis.github.io/No-Connect/assets/no-connect-logo.png">
 <meta name="twitter:card" content="summary">
 <meta name="theme-color" content="#1f4d50">
@@ -134,7 +134,7 @@ body.lb-open{overflow:hidden}
       <div>
         <h1>No Connect</h1>
         <p class="lead">No Connect — настольный клиент для ноды MeshCore. Нода — это ваша LoRa-радиостанция в меш-сети; клиент подключается к ней по Wi-Fi (TCP), USB/COM или Bluetooth LE и открывает каналы, личные сообщения, комнаты, контакты, карту и настройки.</p>
-        <p>Написан на C под Win32 API: установщик и внешние runtime не нужны, достаточно распаковать архив и запустить <code>meshcore-gui.exe</code>. Работает на Windows 7 SP1 x86 и Windows 10/11 x64. Если нод несколько, встроенный хаб объединяет их и показывает как одну.</p>
+        <p>Написан на C под Win32 API: ни WebView2, ни установщика, ни внешних runtime не нужно — достаточно распаковать архив и запустить <code>meshcore-gui.exe</code>. Работает на Windows 7 SP1 x86 и Windows 10/11 x64. Если нод несколько, встроенный хаб объединяет их и показывает как одну.</p>
         <p class="small">Транспорты: Wi-Fi (TCP), USB/COM, Bluetooth LE*</p>
         <div class="actions">
           <a class="btn primary" id="dl-main" href="https://github.com/mitarsis/No-Connect/releases/latest">Скачать бесплатно</a>
@@ -153,7 +153,7 @@ body.lb-open{overflow:hidden}
     <div class="features">
       <div class="feature">
         <h3>Без установки и лишних зависимостей</h3>
-        <p>Клиент — это один <code>meshcore-gui.exe</code>, который запускается прямо из папки; для Bluetooth LE рядом кладётся небольшой помощник <code>meshcore-ble.exe</code>. Написан на C под Win32 API, без Electron, Qt, установщика и фоновых служб.</p>
+        <p>Клиент — это один <code>meshcore-gui.exe</code>, который запускается прямо из папки; для Bluetooth LE рядом кладётся небольшой помощник <code>meshcore-ble.exe</code>. Написан на C под Win32 API, без Electron, Qt, WebView2, установщика и фоновых служб.</p>
       </div>
       <div class="feature">
         <h3>Windows 7 SP1 x86 и Windows 10/11 x64</h3>
@@ -205,7 +205,7 @@ body.lb-open{overflow:hidden}
     <div class="box download">
       <div>
         <h3>Архив для Windows</h3>
-        <p>В архиве клиент <code>meshcore-gui.exe</code>, помощник <code>meshcore-ble.exe</code>, пример настроек, README на русском и английском и документация в папке <code>docs</code> (на русском). Установка не нужна: распакуйте в любую папку и запустите клиент. Настройки и данные хранятся рядом с программой.</p>
+        <p>В архиве клиент <code>meshcore-gui.exe</code>, помощник <code>meshcore-ble.exe</code>, пример настроек, README на русском и английском и документация в папке <code>docs</code> (на русском). Установщик и WebView2 не нужны: распакуйте архив в любую папку и запустите клиент. Настройки и данные хранятся рядом с программой.</p>
         <div class="actions" style="margin:10px 0 6px">
           <a class="btn primary" id="dl-zip" href="https://github.com/mitarsis/No-Connect/releases/latest">Скачать последнюю версию</a>
           <a class="btn" id="dl-page" href="https://github.com/mitarsis/No-Connect/releases/latest">Релизы и контрольные суммы</a>
