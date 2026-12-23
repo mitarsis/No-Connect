@@ -12,6 +12,7 @@
 <meta property="og:description" content="Каналы, личные сообщения, комнаты, карта и управление нодами MeshCore в одном приложении. Один exe без установки, Windows 7 SP1 x86 и 10/11, встроенный хаб из нескольких нод.">
 <meta property="og:image" content="https://mitarsis.github.io/No-Connect/assets/no-connect-logo.png">
 <meta name="twitter:card" content="summary">
+<meta name="theme-color" content="#1f4d50">
 <link rel="icon" href="assets/favicon.ico">
 <style>
 :root{
@@ -143,7 +144,7 @@ body.lb-open{overflow:hidden}
         <div class="kicker"><span class="badge">alpha</span> <span id="ver">версия 0.1.3-alpha</span> · Windows 7 SP1 x86 / 10 / 11</div>
         <h1>Весь ваш <span>MeshCore</span><br>в одном окне</h1>
         <p class="tagline"><b>No Connect</b> — лёгкий настольный клиент сети MeshCore для Windows. Каналы, личные сообщения, комнаты, контакты, карта и управление нодами в одном приложении.</p>
-        <p class="feature-line">Скачайте, распакуйте и запустите — установка не нужна. Работает на Windows 7 SP1 x86 и Windows 10/11 x64, поддерживает Wi-Fi (TCP), USB/COM и Bluetooth LE. Если нод несколько, встроенный хаб объединит их в одну общую сеть.</p>
+        <p class="feature-line">Скачайте, распакуйте и запустите — установка не нужна. Клиент подключается к вашей ноде MeshCore по Wi-Fi (TCP), USB/COM или Bluetooth LE на Windows 7 SP1 x86 и Windows 10/11 x64. Если нод несколько, встроенный хаб объединит их в одну общую сеть.</p>
         <ul class="pills">
           <li><b>Один exe</b> · портативный</li>
           <li><b>Windows 7 SP1 x86</b> и 10/11</li>
@@ -206,7 +207,7 @@ body.lb-open{overflow:hidden}
       </article>
       <article class="card">
         <h3><span class="ico">✓</span> Без телеметрии и рекламы</h3>
-        <p>Клиент не собирает статистику и не отправляет данные разработчику. Сеть используется только для связи с вашей нодой, загрузки картинок и каталога MeshCoreTel (по запросу) и проверки обновлений на GitHub.</p>
+        <p>Клиент не собирает статистику и не отправляет данные разработчику. Сеть используется только для связи с вашей нодой, обмена картинками, каталога MeshCoreTel (по запросу) и проверки обновлений на GitHub.</p>
       </article>
     </div>
   </div>
@@ -331,7 +332,9 @@ body.lb-open{overflow:hidden}
   var lbImg = document.getElementById('lb-img');
   var lbCap = document.getElementById('lb-cap');
   var lbClose = document.getElementById('lb-close');
+  var lastZoom = null;
   function openLb(img) {
+    lastZoom = img;
     lbImg.src = img.currentSrc || img.src;
     lbImg.alt = img.alt || '';
     var win = img.closest('.win');
@@ -348,6 +351,8 @@ body.lb-open{overflow:hidden}
     lb.setAttribute('aria-hidden', 'true');
     document.body.classList.remove('lb-open');
     lbImg.removeAttribute('src');
+    if (lastZoom && lastZoom.focus) lastZoom.focus();
+    lastZoom = null;
   }
   var zooms = document.querySelectorAll('img.zoom');
   for (var i = 0; i < zooms.length; i++) {
