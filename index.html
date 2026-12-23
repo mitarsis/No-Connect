@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>No Connect — клиент сети MeshCore для Windows</title>
-<meta name="description" content="No Connect — бесплатный клиент сети MeshCore для Windows. Написан на C под Win32, работает на Windows 7 SP1 и Windows 10/11, один exe без установки. Встроенный хаб из нескольких нод, картинки в переписке, каналы «Мешкартеля», карта без интернета.">
+<meta name="description" content="No Connect — бесплатный настольный клиент для ноды MeshCore на Windows. Написан на C под Win32 API, работает на Windows 7 SP1 и Windows 10/11. Каналы, личные сообщения, комнаты, карта без интернета, встроенный хаб из нескольких нод и каталог каналов «Мешкартель».">
 <link rel="canonical" href="https://mitarsis.github.io/No-Connect/">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://mitarsis.github.io/No-Connect/">
@@ -117,15 +117,15 @@ body.lb-open{overflow:hidden}
   <div class="titlebar">
     <img src="assets/no-connect-logo.png" alt="" width="16" height="16">
     <span>No Connect — клиент сети MeshCore для Windows</span>
-    <span class="ver">alpha · <span id="ver">0.1.3-alpha</span></span>
+    <span class="ver">alpha · <span id="ver">v0.1.3-alpha</span></span>
   </div>
   <div class="menubar">
     <a href="#features">Возможности</a><span class="sep">|</span>
-    <a href="#shots">Скриншоты</a><span class="sep">|</span>
+    <a href="#shots">Демо</a><span class="sep">|</span>
     <a href="#download">Скачать</a><span class="sep">|</span>
     <a href="#support">Поддержать</a><span class="sep">|</span>
     <a href="https://github.com/mitarsis/No-Connect">GitHub</a><span class="sep">|</span>
-    <a href="https://github.com/mitarsis/No-Connect#readme">Документация</a>
+    <a href="https://github.com/mitarsis/No-Connect/blob/main/docs/USAGE.md">Документация</a>
     <span class="right"><a class="en" href="https://github.com/mitarsis/No-Connect/blob/main/README.en.md">English description ↗</a></span>
   </div>
 
@@ -133,15 +133,15 @@ body.lb-open{overflow:hidden}
     <section class="hero">
       <div>
         <h1>No Connect</h1>
-        <p class="lead">Настольный клиент сети MeshCore для Windows. Написан на C под Win32 API, распространяется одним exe: установщик и внешние runtime не нужны.</p>
-        <p>В клиенте есть каналы, личные сообщения, комнаты, контакты, карта и настройки ноды. Если нод несколько, встроенный хаб объединяет их и показывает как одну.</p>
-        <p class="small">Windows 7 SP1 x86 и Windows 10/11 x64 · Wi-Fi (TCP), USB/COM, Bluetooth LE (Windows 10+)*</p>
+        <p class="lead">No Connect — настольный клиент для ноды MeshCore. Нода — это ваша LoRa-радиостанция в меш-сети; клиент подключается к ней по Wi-Fi (TCP), USB/COM или Bluetooth LE и открывает каналы, личные сообщения, комнаты, контакты, карту и настройки.</p>
+        <p>Написан на C под Win32 API: установщик и внешние runtime не нужны, достаточно распаковать архив и запустить <code>meshcore-gui.exe</code>. Работает на Windows 7 SP1 x86 и Windows 10/11 x64. Если нод несколько, встроенный хаб объединяет их и показывает как одну.</p>
+        <p class="small">Windows 7 SP1 x86 и Windows 10/11 x64 · Wi-Fi (TCP), USB/COM, Bluetooth LE*</p>
         <div class="actions">
           <a class="btn primary" id="dl-main" href="https://github.com/mitarsis/No-Connect/releases/latest">Скачать бесплатно</a>
           <a class="btn" href="https://github.com/mitarsis/No-Connect">Исходный код на GitHub</a>
         </div>
         <div class="release-note" id="relmeta">Бесплатно, лицензия MIT. Архив около 14 МБ.</div>
-        <p class="small" style="margin-top:10px">* Для Bluetooth LE нужен Windows 10+, адаптер BLE 4.2+ и помощник <code>meshcore-ble.exe</code> рядом с клиентом.</p>
+        <p class="small" style="margin-top:10px">* Для Bluetooth LE нужен Windows 10+, адаптер BLE 4.2+ и помощник <code>meshcore-ble.exe</code> рядом с <code>meshcore-gui.exe</code>.</p>
       </div>
       <div>
         <div class="shot"><img class="zoom" src="assets/demo-main.gif" alt="Окно No Connect: вкладки переписок и настройки" title="Нажмите, чтобы увеличить" width="960" height="600" loading="eager"></div>
@@ -152,8 +152,8 @@ body.lb-open{overflow:hidden}
     <h2 id="features">Возможности</h2>
     <div class="features">
       <div class="feature">
-        <h3>Один exe, без установки</h3>
-        <p>Распаковали архив, запустили <code>meshcore-gui.exe</code> — можно работать. Внутри C и Win32 API со статическим CRT, без Electron, Qt, установщика и фоновых служб.</p>
+        <h3>Без установки и лишних зависимостей</h3>
+        <p>Клиент — это один <code>meshcore-gui.exe</code>, который запускается прямо из папки; для Bluetooth LE рядом кладётся небольшой помощник <code>meshcore-ble.exe</code>. Написан на C под Win32 API, без Electron, Qt, установщика и фоновых служб.</p>
       </div>
       <div class="feature">
         <h3>Windows 7 SP1 x86 и Windows 10/11 x64</h3>
@@ -161,27 +161,27 @@ body.lb-open{overflow:hidden}
       </div>
       <div class="feature">
         <h3>Классический интерфейс</h3>
-        <p>Дерево контактов, серые панели, градиенты и фаски в духе программ начала 2000-х. Иконки, портреты и маркеры нарисованы кодом, поэтому выглядят одинаково на любой машине.</p>
+        <p>Дерево контактов, серые панели, градиенты и фаски в духе программ начала 2000-х. Иконки, портреты и маркеры рисуются кодом — внешние картинки не нужны.</p>
       </div>
       <div class="feature">
         <h3>Несколько нод в одном окне</h3>
-        <p>Встроенный хаб подключает несколько нод и собирает общий поток. Контакты и каналы объединяются, сообщения не дублируются, у пойманных другой нодой стоит пометка «через Node_B». Если главная нода пропала, хаб переключается на запасную. Транспорты TCP, COM и BLE можно смешивать.</p>
+        <p>Ноды могут стоять в разных местах: дома, на даче, в машине. Встроенный хаб подключает их и собирает общий поток. Контакты и каналы объединяются, сообщения не дублируются, у сообщений, которые поймала другая нода, стоит пометка «через Node_B». Если главная нода пропала, хаб переключается на запасную. Транспорты TCP, COM и BLE можно смешивать.</p>
       </div>
       <div class="feature">
         <h3>Картинки прямо в чате</h3>
-        <p>Фото из файла или буфера загружается на <code>meshpic.org</code> или <code>basepic.com</code> (при сбое хост меняется), а в сообщение вставляется ссылка. Входящие ссылки этих хостов клиент скачивает и показывает картинкой прямо в ленте; по клику она открывается крупнее. Другие ссылки из эфира не загружаются.</p>
+        <p>Картинка из файла или буфера загружается на <code>meshpic.org</code> или <code>basepic.com</code> (при сбое хост меняется), а в поле ввода подставляется ссылка. Входящие ссылки этих хостов клиент скачивает и показывает картинкой прямо в ленте; по клику она открывается крупнее. Другие ссылки из эфира не загружаются.</p>
       </div>
       <div class="feature">
-        <h3>Каналы из «Мешкартеля»</h3>
-        <p>В окне настроек каналов есть каталог MeshCoreTel: выбираете город или регион, отмечаете нужные каналы с готовыми ключами (хэштег-каналы и Public) и добавляете их в ноду. Каналы, уже записанные на ноде, подтягиваются при подключении; в хабе список собирается со всех нод.</p>
+        <h3>Каналы из каталога «Мешкартель»</h3>
+        <p>В Настройках → Каналы есть кнопка «Каналы Мешкартеля…» — это каталог MeshCoreTel. Выбираете город или регион, отмечаете нужные каналы с готовыми ключами (хэштег-каналы и Public) и добавляете их в ноду. Каналы, уже записанные на ноде, подтягиваются при подключении; в хабе список собирается со всех нод.</p>
       </div>
       <div class="feature">
         <h3>Карта без интернета</h3>
-        <p>Векторная карта мира (Natural Earth 10m, около 10 МБ) вшита в exe. Ни тайлов, ни API-ключей, ни сетевых запросов: три темы, маркеры нод, линии связей, зум и перетаскивание работают офлайн.</p>
+        <p>Векторная карта мира (около 10 МБ) уже внутри exe. Ни тайлов, ни API-ключей, ни сетевых запросов: три темы, маркеры нод, линии связей, зум и перетаскивание работают офлайн.</p>
       </div>
       <div class="feature">
         <h3>Проверка обновлений</h3>
-        <p>При запуске клиент одним HTTPS-запросом смотрит последний релиз на GitHub. Если версия новее, предлагает открыть страницу загрузки; ничего не скачивается и не ставится само. Автопроверку можно выключить в Настройках → Вид, ручная — в «Помощь → Проверить обновления».</p>
+        <p>При запуске клиент одним HTTPS-запросом смотрит последний релиз на GitHub. Если версия новее, появляется предложение открыть страницу загрузки; ничего не скачивается и не ставится само. Автопроверку можно выключить в Настройках → Вид, ручная — в «Помощь → Проверить обновления».</p>
       </div>
       <div class="feature">
         <h3>Без телеметрии и рекламы</h3>
@@ -189,7 +189,7 @@ body.lb-open{overflow:hidden}
       </div>
     </div>
 
-    <h2 id="shots">Скриншоты <span class="hint">записаны на тестовых данных, без живых контактов и эфира</span></h2>
+    <h2 id="shots">Демо <span class="hint">записаны на тестовых данных, без живых контактов и эфира; клик по картинке открывает её целиком</span></h2>
     <div class="shots">
       <div>
         <div class="shot"><img class="zoom" src="assets/demo-channels.gif" alt="Каналы No Connect: приходят новые сообщения" title="Нажмите, чтобы увеличить" width="960" height="600" loading="lazy"></div>
@@ -205,12 +205,12 @@ body.lb-open{overflow:hidden}
     <div class="box download">
       <div>
         <h3>Архив для Windows</h3>
-        <p>В архиве клиент <code>meshcore-gui.exe</code>, помощник <code>meshcore-ble.exe</code>, пример настроек и документация на русском и английском. Установка не нужна: распакуйте в любую папку и запустите клиент. Настройки и данные хранятся рядом с программой.</p>
+        <p>В архиве клиент <code>meshcore-gui.exe</code>, помощник <code>meshcore-ble.exe</code>, пример настроек, README на русском и английском и документация в папке <code>docs</code> (на русском). Установка не нужна: распакуйте в любую папку и запустите клиент. Настройки и данные хранятся рядом с программой.</p>
         <div class="actions" style="margin:10px 0 6px">
           <a class="btn primary" id="dl-zip" href="https://github.com/mitarsis/No-Connect/releases/latest">Скачать последнюю версию</a>
           <a class="btn" id="dl-page" href="https://github.com/mitarsis/No-Connect/releases/latest">Релизы и контрольные суммы</a>
         </div>
-        <p class="req">Требования: Windows 7 SP1 x86 или Windows 10/11 x64. Wi-Fi (TCP) и USB/COM работают на всех поддерживаемых системах. Bluetooth LE — только Windows 10+, адаптер BLE 4.2+ и <code>meshcore-ble.exe</code> рядом с клиентом.</p>
+        <p class="req"><b>Системные требования:</b> Windows 7 SP1 x86 или Windows 10/11 x64. Wi-Fi (TCP) и USB/COM работают на всех поддерживаемых системах. Bluetooth LE — только Windows 10+, нужен адаптер BLE 4.2+ и <code>meshcore-ble.exe</code> рядом с <code>meshcore-gui.exe</code>.</p>
         <p class="req">Это ранняя альфа (0.1.x): интерфейс и формат локальных файлов ещё могут меняться.</p>
       </div>
       <div>
@@ -221,14 +221,14 @@ body.lb-open{overflow:hidden}
           <li><code>README.md</code>, <code>README.en.md</code></li>
           <li><code>docs/</code> — руководство, комнаты, ноды, BLE, разработка</li>
           <li><code>meshcore-gui.ini.example</code></li>
-          <li>демо-картинки и логотипы</li>
+          <li><code>LICENSE</code>, <code>THIRD-PARTY.md</code>, демо-картинки и логотипы</li>
         </ul>
       </div>
     </div>
 
     <h2 id="support">Поддержать автора</h2>
     <div class="box support">
-      <p>No Connect бесплатный, исходники открыты под MIT. Подписок, рекламы и платных версий нет. Если программа пригодилась и хочется отблагодарить автора — можно перевести крипту в EVM-совместимой сети (Ethereum, Polygon, BNB Chain, Arbitrum и других) на кошелёк:</p>
+      <p>No Connect распространяется бесплатно, исходники открыты под MIT. Подписок, рекламы и платных версий нет. Если программа пригодилась и хочется отблагодарить автора — можно отправить крипту в EVM-совместимой сети (Ethereum, Polygon, BNB Chain, Arbitrum и других) на кошелёк:</p>
       <div class="wallet">
         <code id="wallet">0xf410F934d25D4Ee7b6c29Bc0281824cdeb08ee72</code>
         <button class="copy" id="copy-wallet" type="button">Скопировать адрес</button>
