@@ -1,0 +1,36 @@
+name: windows
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup MSVC x86
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Build No Connect (x86, static CRT, subsystem 5.01)
+        shell: cmd
+        run: build-gui-msvc.bat
+
+      - name: Protocol tests
+        shell: cmd
+        run: |
+          cl /nologo /O2 /MT /GS /W4 /Fe:proto_test.exe proto_test.c mc_proto.c
+          proto_test.exe
+
+      - name: Upload client
+        uses: actions/upload-artifact@v4
+        with:
+          name: NoConnect-win32
+          path: noconnect.exe
+          if-no-files-found: error
