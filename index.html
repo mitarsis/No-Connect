@@ -80,7 +80,9 @@ h2 .hint{font-size:12px;font-weight:normal;color:var(--dim);margin-left:8px}
 
 .support{max-width:760px}
 .support p{margin:0 0 10px;max-width:70ch}
-.wallet{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0}
+.wallet-label{font-size:12px;color:#4b4d40;margin-top:12px}
+.wallet-label span{color:#77786a}
+.wallet{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0 10px}
 .wallet code{flex:1 1 320px;font:13px/1.4 Consolas,"Courier New",monospace;background:#fff;border:1px solid #9f9a8a;padding:7px 9px;border-radius:0;word-break:break-all;color:#1d241f}
 .copy{font-size:12.5px;font-weight:bold;padding:7px 11px;border:1px solid #7c786a;border-radius:2px;background:#e9e5d8;box-shadow:inset 1px 1px 0 #fff,inset -1px -1px 0 #b9b4a3;cursor:pointer;white-space:nowrap}
 .copy:hover{background:#f1ede1}
@@ -228,12 +230,18 @@ body.lb-open{overflow:hidden}
 
     <h2 id="support">Поддержать автора</h2>
     <div class="box support">
-      <p>No Connect распространяется бесплатно, исходники открыты под MIT. Подписок, рекламы и платных версий нет. Если программа пригодилась и хочется отблагодарить автора — можно отправить крипту в EVM-совместимой сети (Ethereum, Polygon, BNB Chain, Arbitrum и других) на кошелёк:</p>
+      <p>No Connect распространяется бесплатно, исходники открыты под MIT. Подписок, рекламы и платных версий нет. Если программа пригодилась и хочется отблагодарить автора — можно отправить крипту в EVM-совместимой сети или в сети TON:</p>
+      <div class="wallet-label"><b>EVM-совместимые сети</b> <span>Ethereum, Polygon, BNB Chain, Arbitrum, Base, Optimism и другие</span></div>
       <div class="wallet">
         <code id="wallet">0xf410F934d25D4Ee7b6c29Bc0281824cdeb08ee72</code>
         <button class="copy" id="copy-wallet" type="button">Скопировать адрес</button>
       </div>
-      <p class="note">Отправляйте только в EVM-совместимых сетях и проверяйте адрес перед переводом. На бесплатность и работу программы это никак не влияет.</p>
+      <div class="wallet-label"><b>TON</b> <span>Toncoin и jettons в сети TON</span></div>
+      <div class="wallet">
+        <code id="wallet-ton">UQBu6FgoLX1BJzxHr5NLDInLFwFZeTH2RgT3PUCSs-eI1cyy</code>
+        <button class="copy" id="copy-wallet-ton" type="button">Скопировать адрес</button>
+      </div>
+      <p class="note">Отправляйте только в выбранной сети: EVM-адрес — в EVM-совместимых сетях, TON-адрес — в сети TON. Проверяйте адрес перед переводом. На бесплатность и работу программы это никак не влияет.</p>
     </div>
 
     <footer>
@@ -337,11 +345,11 @@ body.lb-open{overflow:hidden}
     if (e.key === 'Escape' && lb.classList.contains('open')) closeLb();
   });
 
-  /* copy wallet address */
-  var wallet = document.getElementById('wallet');
-  var copyBtn = document.getElementById('copy-wallet');
-  if (wallet && copyBtn) {
+  /* copy wallet addresses */
+  Array.prototype.forEach.call(document.querySelectorAll('.wallet .copy'), function(copyBtn){
     copyBtn.addEventListener('click', function(){
+      var wallet = copyBtn.parentNode.querySelector('code');
+      if (!wallet) return;
       var text = wallet.textContent.trim();
       function ok() {
         copyBtn.textContent = 'Скопировано';
@@ -359,7 +367,7 @@ body.lb-open{overflow:hidden}
         navigator.clipboard.writeText(text).then(ok, fallback);
       } else { fallback(); }
     });
-  }
+  });
 })();
 </script>
 </body>
