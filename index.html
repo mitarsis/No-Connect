@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>No Connect — клиент сети MeshCore для Windows</title>
-<meta name="description" content="No Connect — бесплатный Windows-клиент для сети MeshCore. Написан на C под Win32 API: один exe, без WebView2 и установщика. Работает на Windows 7-11. Каналы, личные сообщения, комнаты, карта без интернета, встроенный хаб из нескольких нод и каталог каналов.">
+<meta name="description" content="No Connect — бесплатный Windows-клиент для сети MeshCore. Написан на C под Win32 API: один exe, без WebView2 и установщика. Работает на Windows 7 SP1 и новее (x86/x64). Каналы, личные сообщения, комнаты, карта без интернета, встроенный хаб из нескольких нод, оклик ретрансляторов и каталог каналов.">
 <link rel="canonical" href="https://mitarsis.github.io/No-Connect/">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://mitarsis.github.io/No-Connect/">
@@ -119,7 +119,7 @@ body.lb-open{overflow:hidden}
   <div class="titlebar">
     <img src="assets/no-connect-logo.png" alt="" width="16" height="16">
     <span>No Connect — клиент сети MeshCore для Windows</span>
-    <span class="ver">alpha · <span id="ver">v0.1.3-alpha</span></span>
+    <span class="ver">alpha · <span id="ver">v0.1.4-alpha</span></span>
   </div>
   <div class="menubar">
     <a href="#features">Возможности</a><span class="sep">|</span>
@@ -136,14 +136,14 @@ body.lb-open{overflow:hidden}
       <div>
         <h1>No Connect</h1>
         <p class="lead">No Connect — настольный клиент для ноды MeshCore. Нода — это ваша LoRa-радиостанция в меш-сети; клиент подключается к ней по Wi-Fi (TCP), USB/COM или Bluetooth LE и открывает каналы, личные сообщения, комнаты, контакты, карту и настройки.</p>
-        <p>Для использования достаточно распаковать архив и запустить <code>meshcore-gui.exe</code>. Работает на Windows 7 SP1 и новее (x86/x64). Если нод несколько, встроенный хаб объединяет их и показывает как одну.</p>
+        <p>Для использования достаточно распаковать архив и запустить <code>noconnect.exe</code>. Работает на Windows 7 SP1 и новее (x86/x64); Bluetooth LE — только на Windows 10/11. Если нод несколько, встроенный хаб объединяет их и показывает как одну.</p>
         <p class="small">Транспорты: Wi-Fi (TCP), USB/COM, Bluetooth LE*</p>
         <div class="actions">
           <a class="btn primary" id="dl-main" href="https://github.com/mitarsis/No-Connect/releases/latest">Скачать бесплатно</a>
           <a class="btn" href="https://github.com/mitarsis/No-Connect">Исходный код на GitHub</a>
         </div>
         <div class="release-note" id="relmeta">Бесплатно, лицензия MIT. Архив около 14 МБ.</div>
-        <p class="small" style="margin-top:10px">* Для Bluetooth LE нужен Windows 10+, адаптер BLE 4.2+ и помощник <code>meshcore-ble.exe</code> рядом с <code>meshcore-gui.exe</code>.</p>
+        <p class="small" style="margin-top:10px">* Для Bluetooth LE нужны Windows 10/11, адаптер BLE 4.2+ и помощник <code>noconnect-ble.exe</code> рядом с <code>noconnect.exe</code>.</p>
       </div>
       <div>
         <div class="shot"><img class="zoom" src="assets/demo-main.gif" alt="Окно No Connect: вкладки переписок и настройки" title="Нажмите, чтобы увеличить" width="960" height="600" loading="eager"></div>
@@ -155,11 +155,11 @@ body.lb-open{overflow:hidden}
     <div class="features">
       <div class="feature">
         <h3>Без установки и лишних зависимостей</h3>
-        <p>Клиент — это один <code>meshcore-gui.exe</code>, который запускается прямо из папки; для Bluetooth LE рядом кладётся небольшой помощник <code>meshcore-ble.exe</code>. Написан на C под Win32 API, без Electron, Qt, WebView2, установщика и фоновых служб.</p>
+        <p>Клиент — это один <code>noconnect.exe</code>, который запускается прямо из папки; для Bluetooth LE рядом кладётся небольшой помощник <code>noconnect-ble.exe</code>. Написан на C под Win32 API, без Electron, Qt, WebView2, установщика и фоновых служб.</p>
       </div>
       <div class="feature">
-        <h3>Windows 7 SP1 x86 и Windows 10/11 x64</h3>
-        <p>Один и тот же 32-битный exe запускается на старой «семёрке» и на современных 64-битных системах. TCP и USB/COM работают везде, Bluetooth LE — на Windows 10+ через отдельный помощник.</p>
+        <h3>Windows 7 SP1 и новее (x86/x64)</h3>
+        <p>Один и тот же 32-битный exe запускается на Windows 7 SP1, 8/8.1, 10 и 11 — как 32-, так и 64-битных. TCP и USB/COM работают на всех поддерживаемых системах; Bluetooth LE — только на Windows 10/11 через отдельный помощник.</p>
       </div>
       <div class="feature">
         <h3>Классический интерфейс</h3>
@@ -168,6 +168,10 @@ body.lb-open{overflow:hidden}
       <div class="feature">
         <h3>Несколько нод в одном окне</h3>
         <p>Ноды могут стоять в разных местах. Встроенный хаб подключает их и собирает общий поток. Контакты и каналы объединяются, сообщения не дублируются, у сообщений, которые поймала другая нода, стоит пометка «через Node_B». Если главная нода пропала, хаб переключается на запасную. Транспорты TCP, COM и BLE можно смешивать.</p>
+      </div>
+      <div class="feature">
+        <h3>Оклик: кто меня слышит</h3>
+        <p>Один пакет нулевого хопа спрашивает ретрансляторы в прямой слышимости, кто и с каким SNR слышит вашу ноду. Ответы собираются за 10 секунд в таблицу (SNR у репитера и у вас, RSSI, время), незнакомый репитер добавляется в контакты одной кнопкой, а ответившие на карте обводятся зелёным кольцом. Кнопка — на вкладке «Оклик» под «Соседями», в «Действиях» и на карте.</p>
       </div>
       <div class="feature">
         <h3>Картинки прямо в чате</h3>
@@ -207,22 +211,22 @@ body.lb-open{overflow:hidden}
     <div class="box download">
       <div>
         <h3>Архив для Windows</h3>
-        <p>В архиве клиент <code>meshcore-gui.exe</code>, помощник <code>meshcore-ble.exe</code>, пример настроек, README на русском и английском и документация в папке <code>docs</code> (на русском). Распакуйте архив в любую папку и запустите клиент. Настройки и данные хранятся рядом с программой.</p>
+        <p>В архиве клиент <code>noconnect.exe</code>, помощник <code>noconnect-ble.exe</code>, пример настроек, README на русском и английском и документация в папке <code>docs</code> (на русском). Распакуйте архив в любую папку и запустите клиент. Настройки и данные хранятся рядом с программой.</p>
         <div class="actions" style="margin:10px 0 6px">
           <a class="btn primary" id="dl-zip" href="https://github.com/mitarsis/No-Connect/releases/latest">Скачать последнюю версию</a>
           <a class="btn" id="dl-page" href="https://github.com/mitarsis/No-Connect/releases/latest">Релизы и контрольные суммы</a>
         </div>
-        <p class="req"><b>Системные требования:</b> Windows 7 SP1 x86 или Windows 10/11 x64. Wi-Fi (TCP) и USB/COM работают на всех поддерживаемых системах. Bluetooth LE — только Windows 10+, нужен адаптер BLE 4.2+ и <code>meshcore-ble.exe</code> рядом с <code>meshcore-gui.exe</code>.</p>
+        <p class="req"><b>Системные требования:</b> Windows 7 SP1, 8 / 8.1, 10 или 11 (x86/x64). Wi-Fi (TCP) и USB/COM работают на всех поддерживаемых системах. Bluetooth LE — только Windows 10/11, нужен адаптер BLE 4.2+ и <code>noconnect-ble.exe</code> рядом с <code>noconnect.exe</code>.</p>
         <p class="req">Это ранняя альфа (0.1.x): интерфейс и формат локальных файлов ещё могут меняться.</p>
       </div>
       <div>
         <b style="font-size:13px">Что в архиве</b>
         <ul>
-          <li><code>meshcore-gui.exe</code> — клиент</li>
-          <li><code>meshcore-ble.exe</code> — помощник BLE</li>
+          <li><code>noconnect.exe</code> — клиент</li>
+          <li><code>noconnect-ble.exe</code> — помощник BLE</li>
           <li><code>README.md</code>, <code>README.en.md</code></li>
           <li><code>docs/</code> — руководство, комнаты, ноды, BLE, разработка</li>
-          <li><code>meshcore-gui.ini.example</code></li>
+          <li><code>noconnect.ini.example</code></li>
           <li><code>LICENSE</code>, <code>THIRD-PARTY.md</code>, демо-картинки и логотипы</li>
         </ul>
       </div>
@@ -283,7 +287,7 @@ body.lb-open{overflow:hidden}
       for (var i = 0; i < assets.length; i++) {
         var n = assets[i].name || '';
         if (/\.zip$/i.test(n)) zip = assets[i];
-        if (/^meshcore-gui\.exe$/i.test(n)) exe = assets[i];
+        if (/^noconnect\.exe$/i.test(n)) exe = assets[i];
       }
       if (zip && zip.browser_download_url) {
         dlZip.href = zip.browser_download_url;
