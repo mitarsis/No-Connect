@@ -132,121 +132,105 @@ body.lb-open{overflow:hidden}
   </div>
 
   <div class="content">
-    <section class="hero">
-      <div>
-        <h1>No Connect</h1>
-        <p class="lead">No Connect — настольный клиент для ноды MeshCore. Нода — это ваша LoRa-радиостанция в меш-сети; клиент подключается к ней по Wi-Fi (TCP), USB/COM или Bluetooth LE и открывает каналы, личные сообщения, комнаты, контакты, карту и настройки.</p>
-        <p>Для использования достаточно распаковать архив и запустить <code>noconnect.exe</code>. Работает на Windows 7 SP1 и новее (x86/x64); Bluetooth LE — только на Windows 10/11. Если нод несколько, встроенный хаб объединяет их и показывает как одну.</p>
-        <p class="small">Транспорты: Wi-Fi (TCP), USB/COM, Bluetooth LE*</p>
-        <div class="actions">
-          <a class="btn primary" id="dl-main" href="https://github.com/mitarsis/No-Connect/releases/latest">Скачать бесплатно</a>
-          <a class="btn" href="https://github.com/mitarsis/No-Connect">Исходный код на GitHub</a>
-        </div>
-        <div class="release-note" id="relmeta">Бесплатно, лицензия MIT. Архив около 14 МБ.</div>
-        <p class="small" style="margin-top:10px">* Для Bluetooth LE нужны Windows 10/11, адаптер BLE 4.2+ и помощник <code>noconnect-ble.exe</code> рядом с <code>noconnect.exe</code>.</p>
-      </div>
-      <div>
-        <div class="shot"><img class="zoom" src="assets/demo-main.gif" alt="Окно No Connect: вкладки переписок и настройки" title="Нажмите, чтобы увеличить" width="960" height="600" loading="eager"></div>
-        <div class="caption">Переписки и настройки (Вид → Связь → Хаб). Кликните по картинке, чтобы увеличить.</div>
-      </div>
-    </section>
+      <section class="hero">
+          <div>
+              <h1>No Connect</h1>
+              <p class="lead">No Connect — настольный клиент для ноды MeshCore. Нода — это ваша LoRa-радиостанция в меш-сети; клиент подключается к ней по Wi-Fi (TCP), USB/COM или Bluetooth LE и открывает каналы, личные сообщения, комнаты, контакты, карту и настройки.</p>
+              <p>Для использования достаточно распаковать архив и запустить. Работает на Windows 7 SP1 и новее (x86/x64). Если нод несколько, встроенный хаб объединяет их и показывает как одну.</p>
+              <p class="small">Транспорты: Wi-Fi (TCP), USB/COM, Bluetooth LE*</p>
+              <div class="actions">
+                  <a class="btn primary" id="dl-main" href="https://github.com/mitarsis/No-Connect/releases/latest">Скачать бесплатно</a>
+                  <a class="btn" href="https://github.com/mitarsis/No-Connect">Исходный код на GitHub</a>
+              </div>
+              <div class="release-note" id="relmeta">Бесплатно, лицензия MIT. Архив около 14 МБ.</div>
+              <p class="small" style="margin-top:10px">* Для Bluetooth LE нужны Windows 10/11, адаптер BLE 4.2+ и помощник <code>noconnect-ble.exe</code> рядом с <code>noconnect.exe</code>.</p>
+          </div>
+          <div>
+              <div class="shot"><img class="zoom" src="assets/demo-main.gif" alt="Окно No Connect: вкладки переписок и настройки" title="Нажмите, чтобы увеличить" width="960" height="600" loading="eager"></div>
+              <div class="caption">Переписки и настройки (Вид → Связь → Хаб). Кликните по картинке, чтобы увеличить.</div>
+          </div>
+      </section>
 
-    <h2 id="features">Возможности</h2>
-    <div class="features">
-      <div class="feature">
-        <h3>Без установки и лишних зависимостей</h3>
-        <p>Клиент — это один <code>noconnect.exe</code>, который запускается прямо из папки; для Bluetooth LE рядом кладётся небольшой помощник <code>noconnect-ble.exe</code>. Написан на C под Win32 API, без Electron, Qt, WebView2, установщика и фоновых служб.</p>
+      <h2 id="features">Возможности</h2>
+      <div class="features">
+          <div class="feature">
+              <h3>Без установки и лишних зависимостей</h3>
+              <p>Клиент — это один файл, который запускается прямо из папки. Написан на C под Win32 API, без Electron, Qt, WebView2, установщика и фоновых служб.</p>
+          </div>
+          <div class="feature">
+              <h3>Классический интерфейс</h3>
+              <p>Дерево контактов, серые панели, градиенты и фаски в духе программ начала 2000-х. Иконки, портреты и маркеры рисуются кодом — внешние картинки не нужны.</p>
+          </div>
+          <div class="feature">
+              <h3>Несколько нод в одном окне</h3>
+              <p>Ноды могут стоять в разных местах. Встроенный хаб подключает их и собирает общий поток. Контакты и каналы объединяются, сообщения не дублируются, у сообщений, которые поймала другая нода, стоит пометка «через Node_B». Если главная нода пропала, хаб переключается на запасную. Транспорты TCP, COM и BLE можно смешивать.</p>
+          </div>
+          <div class="feature">
+              <h3>Картинки прямо в чате</h3>
+              <p>Картинка из файла или буфера загружается на хостинг (meshpic.org/basepic.com), а в поле ввода подставляется ссылка. Входящие ссылки этих хостов клиент скачивает и показывает картинкой прямо в ленте; по клику она открывается крупнее. Другие ссылки из эфира не загружаются.</p>
+          </div>
+          <div class="feature">
+              <h3>Каналы из каталога (meshcoretel.ru)</h3>
+              <p>Выбираете город или регион, отмечаете нужные каналы с готовыми ключами (хэштег-каналы и Public) и добавляете их в ноду. Каналы, уже записанные на ноде, подтягиваются при подключении; в хабе список собирается со всех нод.</p>
+          </div>
+          <div class="feature">
+              <h3>Карта без интернета</h3>
+              <p>Векторная карта мира (около 10 МБ) уже внутри exe. Ни тайлов, ни API-ключей, ни сетевых запросов: три темы, маркеры нод, линии связей, зум и перетаскивание работают офлайн.</p>
+          </div>
       </div>
-      <div class="feature">
-        <h3>Windows 7 SP1 и новее (x86/x64)</h3>
-        <p>Один и тот же 32-битный exe запускается на Windows 7 SP1, 8/8.1, 10 и 11 — как 32-, так и 64-битных. TCP и USB/COM работают на всех поддерживаемых системах; Bluetooth LE — только на Windows 10/11 через отдельный помощник.</p>
+      <h2 id="shots">Демо <span class="hint">общий вид интерфейса</span></h2>
+      <div class="shots">
+          <div>
+              <div class="shot"><img class="zoom" src="assets/demo-channels.gif" alt="Каналы No Connect: приходят новые сообщения" title="Нажмите, чтобы увеличить" width="960" height="600" loading="lazy"></div>
+              <div class="caption">Каналы: приходят новые сообщения, растут счётчики непрочитанного</div>
+          </div>
+          <div>
+              <div class="shot"><img class="zoom" src="assets/demo-map.gif" alt="Карта No Connect: 44 тестовых узла, зум и подсказки" title="Нажмите, чтобы увеличить" width="800" height="500" loading="lazy"></div>
+              <div class="caption">Карта: 44 тестовых узла, зум и подсказки</div>
+          </div>
       </div>
-      <div class="feature">
-        <h3>Классический интерфейс</h3>
-        <p>Дерево контактов, серые панели, градиенты и фаски в духе программ начала 2000-х. Иконки, портреты и маркеры рисуются кодом — внешние картинки не нужны.</p>
-      </div>
-      <div class="feature">
-        <h3>Несколько нод в одном окне</h3>
-        <p>Ноды могут стоять в разных местах. Встроенный хаб подключает их и собирает общий поток. Контакты и каналы объединяются, сообщения не дублируются, у сообщений, которые поймала другая нода, стоит пометка «через Node_B». Если главная нода пропала, хаб переключается на запасную. Транспорты TCP, COM и BLE можно смешивать.</p>
-      </div>
-      <div class="feature">
-        <h3>Оклик: кто меня слышит</h3>
-        <p>Один пакет нулевого хопа спрашивает ретрансляторы в прямой слышимости, кто и с каким SNR слышит вашу ноду. Ответы собираются за 10 секунд в таблицу (SNR у репитера и у вас, RSSI, время), незнакомый репитер добавляется в контакты одной кнопкой, а ответившие на карте обводятся зелёным кольцом. Кнопка — на вкладке «Оклик» под «Соседями», в «Действиях» и на карте.</p>
-      </div>
-      <div class="feature">
-        <h3>Картинки прямо в чате</h3>
-        <p>Картинка из файла или буфера загружается на <code>meshpic.org</code> или <code>basepic.com</code> (при сбое хост меняется), а в поле ввода подставляется ссылка. Входящие ссылки этих хостов клиент скачивает и показывает картинкой прямо в ленте; по клику она открывается крупнее. Другие ссылки из эфира не загружаются.</p>
-      </div>
-      <div class="feature">
-        <h3>Каналы из каталога «Мешкартель»</h3>
-        <p>В Настройках → Каналы есть кнопка «Каналы Мешкартеля…» — это каталог MeshCoreTel. Выбираете город или регион, отмечаете нужные каналы с готовыми ключами (хэштег-каналы и Public) и добавляете их в ноду. Каналы, уже записанные на ноде, подтягиваются при подключении; в хабе список собирается со всех нод.</p>
-      </div>
-      <div class="feature">
-        <h3>Карта без интернета</h3>
-        <p>Векторная карта мира (около 10 МБ) уже внутри exe. Ни тайлов, ни API-ключей, ни сетевых запросов: три темы, маркеры нод, линии связей, зум и перетаскивание работают офлайн.</p>
-      </div>
-      <div class="feature">
-        <h3>Проверка обновлений</h3>
-        <p>При запуске клиент одним HTTPS-запросом проверяет последний релиз на GitHub. Если версия новее, появляется предложение открыть страницу загрузки; ничего не скачивается и не ставится само. Автопроверку можно выключить в Настройках → Вид, ручная — в «Помощь → Проверить обновления».</p>
-      </div>
-      <div class="feature">
-        <h3>Без телеметрии и рекламы</h3>
-        <p>Клиент не собирает статистику и ничего не отправляет разработчику. В сеть он выходит только к вашей ноде, за картинками, в каталог MeshCoreTel (когда вы его открываете) и на GitHub за проверкой обновлений.</p>
-      </div>
-    </div>
 
-    <h2 id="shots">Демо <span class="hint">записаны на тестовых данных, без живых контактов и эфира; клик по картинке открывает её целиком</span></h2>
-    <div class="shots">
-      <div>
-        <div class="shot"><img class="zoom" src="assets/demo-channels.gif" alt="Каналы No Connect: приходят новые сообщения" title="Нажмите, чтобы увеличить" width="960" height="600" loading="lazy"></div>
-        <div class="caption">Каналы: приходят новые сообщения, растут счётчики непрочитанного</div>
+      <h2 id="download">Скачать</h2>
+      <div class="box download">
+          <div>
+              <h3>Архив для Windows</h3>
+              <p>В архиве клиент <code>noconnect.exe</code>, помощник <code>noconnect-ble.exe</code>, пример настроек, README на русском и английском и документация в папке <code>docs</code> (на русском). Распакуйте архив в любую папку и запустите клиент. Настройки и данные хранятся рядом с программой.</p>
+              <div class="actions" style="margin:10px 0 6px">
+                  <a class="btn primary" id="dl-zip" href="https://github.com/mitarsis/No-Connect/releases/latest">Скачать последнюю версию</a>
+                  <a class="btn" id="dl-page" href="https://github.com/mitarsis/No-Connect/releases/latest">Релизы и контрольные суммы</a>
+              </div>
+              <p class="req"><b>Системные требования:</b> Windows 7 SP1, 8 / 8.1, 10 или 11 (x86/x64). Wi-Fi (TCP) и USB/COM работают на всех поддерживаемых системах. Bluetooth LE — только Windows 10/11, нужен адаптер BLE 4.2+ и <code>noconnect-ble.exe</code> рядом с <code>noconnect.exe</code>.</p>
+              <p class="req">Это ранняя альфа (0.1.x): интерфейс и формат локальных файлов ещё могут меняться.</p>
+          </div>
+          <div>
+              <b style="font-size:13px">Что в архиве</b>
+              <ul>
+                  <li><code>noconnect.exe</code> — клиент</li>
+                  <li><code>noconnect-ble.exe</code> — помощник BLE</li>
+                  <li><code>README.md</code>, <code>README.en.md</code></li>
+                  <li><code>docs/</code> — руководство, комнаты, ноды, BLE, разработка</li>
+                  <li><code>noconnect.ini.example</code></li>
+                  <li><code>LICENSE</code>, <code>THIRD-PARTY.md</code>, демо-картинки и логотипы</li>
+              </ul>
+          </div>
       </div>
-      <div>
-        <div class="shot"><img class="zoom" src="assets/demo-map.gif" alt="Карта No Connect: 44 тестовых узла, зум и подсказки" title="Нажмите, чтобы увеличить" width="800" height="500" loading="lazy"></div>
-        <div class="caption">Карта: 44 тестовых узла, зум и подсказки</div>
-      </div>
-    </div>
 
-    <h2 id="download">Скачать</h2>
-    <div class="box download">
-      <div>
-        <h3>Архив для Windows</h3>
-        <p>В архиве клиент <code>noconnect.exe</code>, помощник <code>noconnect-ble.exe</code>, пример настроек, README на русском и английском и документация в папке <code>docs</code> (на русском). Распакуйте архив в любую папку и запустите клиент. Настройки и данные хранятся рядом с программой.</p>
-        <div class="actions" style="margin:10px 0 6px">
-          <a class="btn primary" id="dl-zip" href="https://github.com/mitarsis/No-Connect/releases/latest">Скачать последнюю версию</a>
-          <a class="btn" id="dl-page" href="https://github.com/mitarsis/No-Connect/releases/latest">Релизы и контрольные суммы</a>
-        </div>
-        <p class="req"><b>Системные требования:</b> Windows 7 SP1, 8 / 8.1, 10 или 11 (x86/x64). Wi-Fi (TCP) и USB/COM работают на всех поддерживаемых системах. Bluetooth LE — только Windows 10/11, нужен адаптер BLE 4.2+ и <code>noconnect-ble.exe</code> рядом с <code>noconnect.exe</code>.</p>
-        <p class="req">Это ранняя альфа (0.1.x): интерфейс и формат локальных файлов ещё могут меняться.</p>
-      </div>
-      <div>
-        <b style="font-size:13px">Что в архиве</b>
-        <ul>
-          <li><code>noconnect.exe</code> — клиент</li>
-          <li><code>noconnect-ble.exe</code> — помощник BLE</li>
-          <li><code>README.md</code>, <code>README.en.md</code></li>
-          <li><code>docs/</code> — руководство, комнаты, ноды, BLE, разработка</li>
-          <li><code>noconnect.ini.example</code></li>
-          <li><code>LICENSE</code>, <code>THIRD-PARTY.md</code>, демо-картинки и логотипы</li>
-        </ul>
-      </div>
-    </div>
-
-    <h2 id="support">Поддержать автора</h2>
-    <div class="box support">
-      <p>No Connect распространяется бесплатно, исходники открыты под MIT. Подписок, рекламы и платных версий нет. Если программа пригодилась и хочется отблагодарить автора — можно отправить крипту в EVM-совместимой сети или в сети TON:</p>
+      <h2 id="support">Поддержать автора</h2>
+      <div class="box support">
+          <p>No Connect распространяется бесплатно, исходники открыты под MIT. Подписок, рекламы и платных версий нет. Клиент не собирает статистику и ничего не отправляет разработчику. В сеть выходит только за картинками, в каталог MeshCoreTel (когда вы его открываете) и на GitHub за проверкой обновлений.</p>
+      </div>Если программа пригодилась и хочется отблагодарить автора — можно отправить крипту в EVM-совместимой сети или в сети TON:</p>
       <div class="wallet-label"><b>EVM-совместимые сети</b> <span>Ethereum, Polygon, BNB Chain, Arbitrum, Base, Optimism и другие</span></div>
       <div class="wallet">
-        <code id="wallet">0xf410F934d25D4Ee7b6c29Bc0281824cdeb08ee72</code>
-        <button class="copy" id="copy-wallet" type="button">Скопировать адрес</button>
+          <code id="wallet">0xf410F934d25D4Ee7b6c29Bc0281824cdeb08ee72</code>
+          <button class="copy" id="copy-wallet" type="button">Скопировать адрес</button>
       </div>
       <div class="wallet-label"><b>TON</b> <span>Toncoin и jettons в сети TON</span></div>
       <div class="wallet">
-        <code id="wallet-ton">UQBu6FgoLX1BJzxHr5NLDInLFwFZeTH2RgT3PUCSs-eI1cyy</code>
-        <button class="copy" id="copy-wallet-ton" type="button">Скопировать адрес</button>
+          <code id="wallet-ton">UQBu6FgoLX1BJzxHr5NLDInLFwFZeTH2RgT3PUCSs-eI1cyy</code>
+          <button class="copy" id="copy-wallet-ton" type="button">Скопировать адрес</button>
       </div>
       <p class="note">Отправляйте только в выбранной сети: EVM-адрес — в EVM-совместимых сетях, TON-адрес — в сети TON. Проверяйте адрес перед переводом.</p>
-    </div>
+  </div>
 
     <footer>
       <span>© 2026 No Connect · MIT</span>
