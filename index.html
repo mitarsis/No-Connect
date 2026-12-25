@@ -416,11 +416,17 @@ body.lb-open{overflow:hidden}
   function nodeX(b, c){ return b.pad + c * b.step; }
   function nodeY(b, r){ return b.pad + r * b.step; }
   function addJoint(b, p, c, r, kind){
+    var i, j;
+    for (i = 0; i < p.joints.length; i++) {
+      j = p.joints[i];
+      if (j.c === c && j.r === r) return false;   /* one fitting per cell */
+    }
     var coupling = kind === 'couple';
     var cid = pickColorIndex();
     p.joints.push({x: nodeX(b, c), y: nodeY(b, r), c: c, r: r, kind: kind,
                    cid: cid, used: false, owner: p,
                    valve: !coupling && Math.random() < 0.07});
+    return true;
   }
   function startPath(b){
     var tries = 0, c, r, p;
@@ -503,8 +509,7 @@ body.lb-open{overflow:hidden}
       p.alpha -= dt / FADE_MS;
       if (p.alpha <= 0) {
         for (k = 0; k < p.cells.length; k++) {
-          if (b.occ[p.cells[k]] === p) delete b.occ[p.cells[k]];
-          b.used--;
+          if (b.occ[p.cells[k]] === p) { delete b.occ[p.cells[k]]; b.used--; }
         }
         if (b.path === p) b.path = null;
         b.paths.splice(i, 1);
@@ -535,8 +540,7 @@ body.lb-open{overflow:hidden}
     if (k <= 0) return 0;
     for (i = 0; i < k; i++) {
       removed[p.cells[i]] = 1;
-      if (b.occ[p.cells[i]] === p) delete b.occ[p.cells[i]];
-      b.used--;
+      if (b.occ[p.cells[i]] === p) { delete b.occ[p.cells[i]]; b.used--; }
     }
     p.cells.splice(0, k);
     if (p.segs.length) p.segs.splice(0, Math.min(k, p.segs.length));
@@ -581,10 +585,12 @@ body.lb-open{overflow:hidden}
       }
       if (group.length < 2) continue;
       groups++;
-      var fxm = 0, fym = 0;
-      for (j = 0; j < group.length; j++) { fxm += group[j].x; fym += group[j].y; }
-      b.flashes.push({x: fxm / group.length, y: fym / group.length,
-                      size: group.length, t0: nowMs()});
+      if (!reduce) {
+        var fxm = 0, fym = 0;
+        for (j = 0; j < group.length; j++) { fxm += group[j].x; fym += group[j].y; }
+        b.flashes.push({x: fxm / group.length, y: fym / group.length,
+                        size: group.length, t0: nowMs()});
+      }
       var trim = Math.min(TRIM_MAX, 1 + group.length);
       for (j = 0; j < group.length; j++) {
         group[j].used = true;
