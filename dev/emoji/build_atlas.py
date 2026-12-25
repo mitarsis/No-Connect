@@ -120,6 +120,86 @@ def ru_fix(text):
     return text
 
 
+def pack_indexed(sheet, colors=256, iterations=20):
+    """Re-encode the RGBA sheet as an indexed PNG with a tRNS alpha table.
+
+    The 16x16 Twemoji tiles are anti-aliased, so a plain RGBA PNG barely compresses
+    (2.3 MB); a 256-entry palette in premultiplied RGBA space is ~5.5x smaller and
+    visually indistinguishable at 16-24 px. Palette is seeded from Pillow's Fast Octree
+    and refined with weighted Lloyd iterations (numpy), palette sorted so transparent
+    stays first. Returns the PNG bytes."""
+    import numpy as np
+    arr = np.asarray(sheet.convert('RGBA'), dtype=np.uint8)
+    h, w = arr.shape[:2]
+    flat = arr.reshape(-1, 4)
+
+    def premul(u):
+        f = u.astype(np.float32)
+        a = f[:, 3:4]
+        out = np.empty_like(f)
+        out[:, :3] = f[:, :3] * a / 255.0
+        out[:, 3:4] = a
+        return out
+
+    uniq, inv, counts = np.unique(flat, axis=0, return_inverse=True, return_counts=True)
+    inv = np.asarray(inv).reshape(-1)
+    pu = premul(uniq)
+    wt = counts.astype(np.float32)
+
+    q = sheet.convert('RGBA').quantize(colors=colors, method=Image.Quantize.FASTOCTREE,
+                                       dither=Image.Dither.NONE)
+    pal = np.asarray(q.getpalette('RGBA'), dtype=np.uint8).reshape(-1, 4)
+    cent = np.unique(np.round(premul(pal), 2), axis=0).astype(np.float32)
+    if len(cent) > colors:
+        cent = cent[:colors]
+    d2 = np.full(len(pu), np.inf, dtype=np.float32)
+    while len(cent) < colors:
+        if len(cent) == 0:
+            i = int(np.argmax(wt * (uniq[:, 3] > 0)))
+        else:
+            d2 = np.minimum(d2, np.sum((pu - cent[-1]) ** 2, axis=1))
+            i = int(np.argmax(d2 * wt))
+        cent = np.vstack([cent, pu[i:i + 1]])
+    chunk = 8192
+    for _ in range(iterations):
+        sums = np.zeros((colors, 4), dtype=np.float64)
+        wsum = np.zeros(colors, dtype=np.float64)
+        for s in range(0, len(pu), chunk):
+            x = pu[s:s + chunk]
+            d = ((x[:, None, :] - cent[None, :, :]) ** 2).sum(axis=2)
+            lab = np.argmin(d, axis=1)
+            ww = wt[s:s + chunk]
+            np.add.at(sums, lab, x * ww[:, None])
+            np.add.at(wsum, lab, ww)
+        nz = wsum > 0
+        newc = cent.copy()
+        newc[nz] = (sums[nz] / wsum[nz, None]).astype(np.float32)
+        shift = float(np.abs(newc - cent).max())
+        cent = newc
+        if shift < 0.05:
+            break
+    aa = np.clip(np.round(cent[:, 3]), 0, 255).astype(np.int32)
+    rgb = np.zeros((len(cent), 3), dtype=np.int32)
+    nz = aa > 0
+    rgb[nz] = np.clip(np.round(cent[nz, :3] * 255.0 / aa[nz, None]), 0, 255).astype(np.int32)
+    pal = np.concatenate([rgb, aa[:, None]], axis=1).astype(np.uint8)
+    order = np.lexsort((pal[:, 1], pal[:, 0], pal[:, 2], pal[:, 3]))
+    pal = pal[order]
+    cent = premul(pal)
+    lab_u = np.empty(len(uniq), dtype=np.uint8)
+    for s in range(0, len(pu), chunk):
+        x = pu[s:s + chunk]
+        d = ((x[:, None, :] - cent[None, :, :]) ** 2).sum(axis=2)
+        lab_u[s:s + chunk] = np.argmin(d, axis=1)
+    idx = lab_u[inv].reshape(h, w)
+    out = Image.fromarray(idx, mode='P')
+    out.putpalette(pal[:, :3].reshape(-1).tolist())
+    out.info['transparency'] = bytes(pal[:, 3].tolist())
+    bio = io.BytesIO()
+    out.save(bio, 'PNG', optimize=True)
+    return bio.getvalue()
+
+
 def main():
     tgz = fetch(URL, CACHE, 1000000)
     if io.open(tgz, 'rb').read(2) != b'\x1f\x8b':
@@ -151,9 +231,7 @@ def main():
     sheet = Image.new('RGBA', (COLS * TILE, rows * TILE), (0, 0, 0, 0))
     for i, key in enumerate(keys):
         sheet.paste(images[key], ((i % COLS) * TILE, (i // COLS) * TILE))
-    png_io = io.BytesIO()
-    sheet.save(png_io, 'PNG', optimize=True)
-    png = png_io.getvalue()
+    png = pack_indexed(sheet)
 
     out = bytearray(b'MCEA') + struct.pack('<HHHH', 2, len(keys), COLS, TILE)
     for i, key in enumerate(keys):

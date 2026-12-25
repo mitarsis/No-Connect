@@ -126,5 +126,5 @@ dev\harness\build-proto-test.bat
 
 ## Лицензии
 
-Код — MIT (`LICENSE`). Twemoji — CC-BY 4.0, Noto Emoji — OFL; подробности в
+Код — MIT (`LICENSE`). Twemoji — CC-BY 4.0; подробности в
 [`THIRD-PARTY.md`](../THIRD-PARTY.md).

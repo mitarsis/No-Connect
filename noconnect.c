@@ -13,7 +13,7 @@
  * Source is ASCII-only: every Russian label is written as \u escapes.
  */
 
-#define MC_APP_VERSION    "0.1.6-alpha"
+#define MC_APP_VERSION    "0.1.7-alpha"
 /* the commit this binary came from: build-gui-msvc.bat passes /DAPP_BUILD=... */
 #ifndef APP_BUILD
 #define APP_BUILD         "dev"
@@ -877,6 +877,7 @@ static const struct { const WCHAR *ru, *en; } g_tr[] = {
       L"the channel name is shorter than two characters - not created" },
     { L"\u0434\u0432\u043e\u0439\u043d\u043e\u0439 \u043a\u043b\u0438\u043a \u043f\u043e \u043a\u043e\u043d\u0442\u0430\u043a\u0442\u0443 \u043e\u0442\u043a\u0440\u043e\u0435\u0442 \u043e\u0442\u0434\u0435\u043b\u044c\u043d\u043e\u0435 \u043e\u043a\u043d\u043e", L"double-click a contact to open a separate window" },
     { L"\u0441\u043b\u0438\u0448\u043a\u043e\u043c \u0434\u043b\u0438\u043d\u043d\u043e: %d \u0431\u0430\u0439\u0442, \u043b\u0438\u043c\u0438\u0442 %d \u2014 \u043d\u0435 \u043e\u0442\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u043e", L"too long: %d bytes, the limit is %d \u2014 not sent" },
+    { L"\u043d\u0435 \u0434\u0435\u043b\u0438\u0442\u0441\u044f \u043d\u0430 \u0434\u0432\u0430 \u043a\u0430\u0434\u0440\u0430 \u0431\u0435\u0437 \u0440\u0430\u0437\u0440\u044b\u0432\u0430 \u0441\u0438\u043c\u0432\u043e\u043b\u0430: %d \u0431\u0430\u0439\u0442, \u043b\u0438\u043c\u0438\u0442 %d \u2014 \u043d\u0435 \u043e\u0442\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u043e", L"cannot split into two frames without tearing a character: %d bytes, the limit is %d \u2014 not sent" },
     { L" \u043a\u043b\u044e\u0447: %s", L" key: %s" },
     { L"%d \u0438\u0437 %d", L"%d of %d" },
     { L"\u0442\u043e\u043b\u044c\u043a\u043e \u0447\u0442\u043e", L"just now" },
@@ -12043,6 +12044,20 @@ static int send_too_long(int n, int limit, HWND log)
     return 1;
 }
 
+/* n fits two frames by bytes but no UTF-8 character boundary lies in [n - limit, limit]:
+   splitting would tear a multibyte character (or overflow a frame). Say so and keep the
+   text in the field instead of the old silent no-op or a recursive third frame. */
+static int send_split_fail(int n, int limit, HWND log)
+{
+    WCHAR wl[200];
+    swprintf(wl, 200, tr(L"\u043d\u0435 \u0434\u0435\u043b\u0438\u0442\u0441\u044f \u043d\u0430 \u0434\u0432\u0430 \u043a\u0430\u0434\u0440\u0430 \u0431\u0435\u0437 \u0440\u0430\u0437\u0440\u044b\u0432\u0430 \u0441\u0438\u043c\u0432\u043e\u043b\u0430: %d \u0431\u0430\u0439\u0442, \u043b\u0438\u043c\u0438\u0442 %d \u2014 \u043d\u0435 \u043e\u0442\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u043e"),
+             n, limit);
+    log_msg("send: %d bytes cannot split into two frames of %d without tearing a character, refused",
+            n, limit);
+    if (log) chat_line(log, NULL, wl, 2);
+    return 1;
+}
+
 /* Two UTF-8 parts of at most limit bytes each, preferably split at a space. */
 static int utf8_split2(const char *t, int limit, char *a, int acap, char *b, int bcap)
 {
@@ -12054,10 +12069,11 @@ static int utf8_split2(const char *t, int limit, char *a, int acap, char *b, int
     if (n > limit * 2) return -1;
     cut = limit;
     while (cut > 0 && ((unsigned char)t[cut] & 0xC0) == 0x80) cut--;
-    if (cut < n - limit) {
-        cut = n - limit;
-        while (cut < n && ((unsigned char)t[cut] & 0xC0) == 0x80) cut++;
-    }
+    /* two frames need a character boundary in [n - limit, limit]: if a multibyte
+       character straddles the limit and leaves no such boundary (e.g. a 298..300 byte
+       DM with a 4-byte emoji right at byte 150), refuse instead of tearing the emoji
+       or overflowing a frame */
+    if (cut < n - limit) return -1;
     lo = n - limit;
     if (lo < 80) lo = 80;
     for (i = cut; i >= lo; i--) if (t[i] == ' ') { cut = i; break; }
@@ -26703,7 +26719,7 @@ static LRESULT CALLBACK ChatProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             }
             {   char p1[200], p2[200];
                 int sp = utf8_split2(text, MSG_LIMIT, p1, sizeof(p1), p2, sizeof(p2));
-                if (sp < 0) { send_too_long((int)strlen(text), INPUT_MAX, hRich); break; }
+                if (sp < 0) { send_split_fail((int)strlen(text), INPUT_MAX, hRich); break; }
                 if (sp == 1) {
                     send_part_reenter(hwnd, ID_CHAT_SEND, hIn, p1);
                     send_part_reenter(hwnd, ID_CHAT_SEND, hIn, p2);
@@ -37051,7 +37067,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                     }
                     {   char p1[200], p2[200];
                         int sp = utf8_split2(text, MSG_LIMIT, p1, sizeof(p1), p2, sizeof(p2));
-                        if (sp < 0) { send_too_long((int)strlen(text), INPUT_MAX, g_paneLog); break; }
+                        if (sp < 0) { send_split_fail((int)strlen(text), INPUT_MAX, g_paneLog); break; }
                         if (sp == 1) {
                             send_part_reenter(hwnd, ID_PANE_SEND, g_paneIn, p1);
                             send_part_reenter(hwnd, ID_PANE_SEND, g_paneIn, p2);
@@ -37257,7 +37273,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                     }
                     {   char p1[200], p2[200];
                         int sp = utf8_split2(text, channel_text_budget(), p1, sizeof(p1), p2, sizeof(p2));
-                        if (sp < 0) { send_too_long((int)strlen(text), channel_text_budget() * 2, g_hwndChatLog); break; }
+                        if (sp < 0) { send_split_fail((int)strlen(text), channel_text_budget() * 2, g_hwndChatLog); break; }
                         if (sp == 1) {
                             unsigned s0;
                             g_chan_send_tick = 0;      /* one send action, two frames */

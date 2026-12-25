@@ -18,7 +18,7 @@
 
 <p align="center">
   <img alt="Status: alpha" src="https://img.shields.io/badge/status-alpha-orange">
-  <img alt="Version 0.1.6-alpha" src="https://img.shields.io/badge/version-0.1.6--alpha-blue">
+  <img alt="Version 0.1.7-alpha" src="https://img.shields.io/badge/version-0.1.7--alpha-blue">
   <img alt="Windows 7 SP1 and later" src="https://img.shields.io/badge/Windows-7%20SP1%2B-0078D6">
   <img alt="MIT License" src="https://img.shields.io/badge/license-MIT-green">
 </p>
@@ -57,7 +57,7 @@ nodes, the **built-in hub** turns them into one.
 
 Ready-to-run builds are in **[Releases](https://github.com/mitarsis/No-Connect/releases/latest)**:
 
-- **`NoConnect-0.1.6-alpha-win32.zip`** — everything you need: the client, the Bluetooth LE
+- **`NoConnect-0.1.7-alpha-win32.zip`** — everything you need: the client, the Bluetooth LE
   helper, sample settings and documentation;
 - if you only need the client — `noconnect.exe`; for Bluetooth LE on Windows 10/11 put
   `noconnect-ble.exe` next to it.
@@ -211,7 +211,7 @@ mixed: TCP, COM and BLE.
 - [`docs/NODE.md`](docs/NODE.md) — repeater management: card, actions, radio, CLI (Russian).
 - [`docs/BLE.md`](docs/BLE.md) — Bluetooth LE: requirements, setup and helper (Russian).
 - [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) — building from source and checks (Russian).
-- [`THIRD-PARTY.md`](THIRD-PARTY.md) — Twemoji and Noto Emoji licences.
+- [`THIRD-PARTY.md`](THIRD-PARTY.md) — Twemoji licence.
 
 ## Compatibility and limitations
 
@@ -266,4 +266,4 @@ networks:
 MIT — see [`LICENSE`](LICENSE). Use it, fork it, build it; a link to this repository is
 welcome but not required.
 
-Colour Twemoji — CC-BY 4.0, Noto Emoji font — OFL; see [`THIRD-PARTY.md`](THIRD-PARTY.md).
+Colour Twemoji — CC-BY 4.0; see [`THIRD-PARTY.md`](THIRD-PARTY.md).

@@ -10,7 +10,9 @@ stays a single exe and needs no sidecar files.
   https://github.com/unicode-org/cldr-json
 - Licence: CC-BY 4.0 (see `THIRD-PARTY.md`)
 - Coverage: every emoji sequence in the Twemoji release (3,838), 16×16 tiles in one PNG
-  sprite sheet, 64 columns.
+  sprite sheet, 64 columns. The PNG is 8-bit indexed with a 256-entry palette + tRNS
+  alpha table (quantised in premultiplied RGBA space by `pack_indexed()`): ~0.4 MB
+  instead of 2.3 MB for a plain RGBA sheet, visually the same at 16–24 px.
 - Format v2: `MCEA`, u16 version 2, u16 count, u16 columns, u16 tile size; per entry
   `u16 ncp`, `u32 codepoints[ncp]` (U+FE0F stripped), `u32 tile`; then `u32 png size`
   and the PNG bytes.
@@ -30,7 +32,7 @@ stays a single exe and needs no sidecar files.
 Regenerate (optional; the generated files are committed):
 
 ```
-python -m pip install pillow
+python -m pip install pillow numpy
 python dev/emoji/build_atlas.py
 ```
 
@@ -40,4 +42,4 @@ and `noconnect-emoji-cats.bin`. If your Python cannot verify the CDN certificate
 corporate proxy), it retries without verification.
 
 Emoji that are not in the atlas are not lost: the client falls back to the GDI+ font
-(Noto Emoji when embedded, otherwise Segoe UI Emoji), then to its own neutral face.
+(Segoe UI Emoji when the system has it), then to its own neutral face.

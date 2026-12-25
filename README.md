@@ -18,7 +18,7 @@
 
 <p align="center">
   <img alt="Статус: alpha" src="https://img.shields.io/badge/status-alpha-orange">
-  <img alt="Версия 0.1.6-alpha" src="https://img.shields.io/badge/version-0.1.6--alpha-blue">
+  <img alt="Версия 0.1.7-alpha" src="https://img.shields.io/badge/version-0.1.7--alpha-blue">
   <img alt="Windows 7 SP1 и новее" src="https://img.shields.io/badge/Windows-7%20SP1%2B-0078D6">
   <img alt="Лицензия MIT" src="https://img.shields.io/badge/license-MIT-green">
 </p>
@@ -56,7 +56,7 @@
 
 Готовые сборки — в разделе **[Releases](https://github.com/mitarsis/No-Connect/releases/latest)**:
 
-- **`NoConnect-0.1.6-alpha-win32.zip`** — всё для запуска: клиент, помощник Bluetooth LE,
+- **`NoConnect-0.1.7-alpha-win32.zip`** — всё для запуска: клиент, помощник Bluetooth LE,
   примеры настроек и документация;
 - если нужен только клиент — `noconnect.exe`; для Bluetooth LE на Windows 10/11 положите
   рядом `noconnect-ble.exe`.
@@ -209,7 +209,7 @@ TCP, COM и BLE.
 - [`docs/NODE.md`](docs/NODE.md) — управление репитером: карточка, действия, радио, CLI.
 - [`docs/BLE.md`](docs/BLE.md) — Bluetooth LE: требования, подключение и помощник.
 - [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) — сборка из исходников и проверки.
-- [`THIRD-PARTY.md`](THIRD-PARTY.md) — лицензии Twemoji и Noto Emoji.
+- [`THIRD-PARTY.md`](THIRD-PARTY.md) — лицензия Twemoji.
 
 ## Совместимость и ограничения
 
@@ -261,5 +261,4 @@ build-gui-msvc.bat
 MIT — см. [`LICENSE`](LICENSE). Берите, форкайте, собирайте; ссылка на этот репозиторий
 приветствуется, но не обязательна.
 
-Цветные эмодзи Twemoji — CC-BY 4.0, шрифт Noto Emoji — OFL; подробности в
-[`THIRD-PARTY.md`](THIRD-PARTY.md).
+Цветные эмодзи Twemoji — CC-BY 4.0; подробности в [`THIRD-PARTY.md`](THIRD-PARTY.md).
