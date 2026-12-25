@@ -370,13 +370,15 @@ body.lb-open{overflow:hidden}
 </script>
 <script>
 /* Side gutters on desktop: classic Windows 3D Pipes as a quiet animated background.
-   Nothing is drawn while the page is narrower than the window plus two gutters. */
+   The network never resets: one old chain fades out at a time while new chains grow
+   into the freed cells, so the pipes keep intertwining for as long as the page is open. */
 (function(){
-  var MAXW = 1040, MIN_GUTTER = 56;
+  var MAXW = 1040, MIN_GUTTER = 56, GROW_MS = 190, GROW_STEPS = 2;
+  var FADE_MS = 2300, DENSITY = 0.80;
   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var sides = [
-    {el: document.getElementById('pipesL'), board: null, ctx: null},
-    {el: document.getElementById('pipesR'), board: null, ctx: null}
+    {el: document.getElementById('pipesL'), board: null},
+    {el: document.getElementById('pipesR'), board: null}
   ];
   if (!sides[0].el || !sides[0].el.getContext) return;
   var active = false, timer = null, resizeTimer = null;
@@ -389,6 +391,7 @@ body.lb-open{overflow:hidden}
   var WEIGHTS = [0.46, 0.24, 0.2, 0.1];
 
   function rnd(n){ return Math.floor(Math.random() * n); }
+  function nowMs(){ return (window.performance && performance.now) ? performance.now() : Date.now(); }
   function pickPalette(){
     var r = Math.random(), a = 0, i;
     for (i = 0; i < WEIGHTS.length; i++) { a += WEIGHTS[i]; if (r <= a) return PALETTES[i]; }
@@ -405,24 +408,25 @@ body.lb-open{overflow:hidden}
     var rows = Math.floor((h - 2 * pad) / step) + 1;
     if (cols < 2 || rows < 2) return null;
     return {w: w, h: h, t: t, step: step, pad: pad, cols: cols, rows: rows,
-            occ: {}, segs: [], joints: [], path: null, cells: cols * rows, used: 0};
+            occ: {}, paths: [], path: null, used: 0, cells: cols * rows,
+            seq: 0, lastT: 0, ctx: null};
   }
   function nodeX(b, c){ return b.pad + c * b.step; }
   function nodeY(b, r){ return b.pad + r * b.step; }
-  function addJoint(b, c, r, kind, forcePal){
-    var pal = forcePal || pickPalette();
-    var valve = (kind !== 'couple') && (Math.random() < 0.11);
-    b.joints.push({x: nodeX(b, c), y: nodeY(b, r), kind: kind, pal: pal, valve: valve});
+  function addJoint(b, p, c, r, kind){
+    p.joints.push({x: nodeX(b, c), y: nodeY(b, r), kind: kind,
+                   pal: pickPalette(), valve: kind !== 'couple' && Math.random() < 0.11});
   }
   function startPath(b){
-    var tries = 0, c, r;
+    var tries = 0, c, r, p;
     do {
       c = rnd(b.cols); r = rnd(b.rows); tries++;
-    } while (b.occ[key(c, r)] && tries < 120);
+    } while (b.occ[key(c, r)] && tries < 160);
     if (b.occ[key(c, r)]) return false;
-    b.occ[key(c, r)] = 1; b.used++;
-    b.path = {c: c, r: r, dir: -1, len: 0};
-    addJoint(b, c, r, 'start');
+    p = {cells: [], segs: [], joints: [], alpha: 1, dying: false, c: c, r: r, dir: -1, len: 0};
+    b.occ[key(c, r)] = p; b.used++; p.cells.push(key(c, r));
+    b.paths.push(p); b.path = p;
+    addJoint(b, p, c, r, 'start');
     return true;
   }
   function shuffle(a){
@@ -446,38 +450,72 @@ body.lb-open{overflow:hidden}
       nc = p.c + DX[d]; nr = p.r + DY[d];
       if (nc < 0 || nc >= b.cols || nr < 0 || nr >= b.rows) continue;
       if (b.occ[key(nc, nr)]) continue;
-      var x1 = nodeX(b, p.c), y1 = nodeY(b, p.r);
-      var x2 = nodeX(b, nc), y2 = nodeY(b, nr);
-      b.occ[key(nc, nr)] = 1; b.used++;
-      b.segs.push({x1: x1, y1: y1, x2: x2, y2: y2});
-      if (p.dir >= 0 && d !== p.dir) addJoint(b, nc, nr, 'elbow');
-      else if (p.len > 0 && (p.len % 6) === 0) addJoint(b, nc, nr, 'couple');
+      b.occ[key(nc, nr)] = p; b.used++;
+      p.cells.push(key(nc, nr));
+      p.segs.push({x1: nodeX(b, p.c), y1: nodeY(b, p.r),
+                   x2: nodeX(b, nc), y2: nodeY(b, nr)});
+      if (p.dir >= 0 && d !== p.dir) addJoint(b, p, nc, nr, 'elbow');
+      else if (p.len > 0 && (p.len % 6) === 0) addJoint(b, p, nc, nr, 'couple');
       p.len++; p.c = nc; p.r = nr; p.dir = d;
       moved = true;
       break;
     }
     if (moved) return true;
-    addJoint(b, p.c, p.r, 'end');
+    addJoint(b, p, p.c, p.r, 'end');
     b.path = null;
     return false;
   }
+  function hasDying(b){
+    for (var i = 0; i < b.paths.length; i++) if (b.paths[i].dying) return true;
+    return false;
+  }
+  function pickVictim(b){
+    var i, p;
+    for (i = 0; i < b.paths.length; i++) {
+      p = b.paths[i];
+      if (!p.dying && p !== b.path) return p;
+    }
+    for (i = 0; i < b.paths.length; i++) {
+      p = b.paths[i];
+      if (!p.dying) return p;
+    }
+    return null;
+  }
+  function startFade(b){
+    if (hasDying(b)) return false;
+    var v = pickVictim(b);
+    if (!v) return false;
+    v.dying = true;
+    if (b.path === v) b.path = null;
+    return true;
+  }
+  function fadePaths(b, dt){
+    var i, p, k;
+    for (i = b.paths.length - 1; i >= 0; i--) {
+      p = b.paths[i];
+      if (!p.dying) continue;
+      p.alpha -= dt / FADE_MS;
+      if (p.alpha <= 0) {
+        for (k = 0; k < p.cells.length; k++) {
+          if (b.occ[p.cells[k]] === p) delete b.occ[p.cells[k]];
+          b.used--;
+        }
+        if (b.path === p) b.path = null;
+        b.paths.splice(i, 1);
+      }
+    }
+    if (b.used < 0) b.used = 0;
+  }
   function grow(b, steps){
     var n = 0, guard = 0;
-    while (n < steps && guard < steps * 4) {
+    while (n < steps && guard < steps * 6) {
       guard++;
       if (!b.path) {
-        if (!startPath(b)) {
-          if (b.segs.length) { resetBoard(b); startPath(b); }
-          break;
-        }
+        if (!startPath(b)) { startFade(b); break; }
         continue;
       }
-      stepPath(b);
-      n++;
+      if (stepPath(b)) n++;
     }
-  }
-  function resetBoard(b){
-    b.occ = {}; b.segs = []; b.joints = []; b.path = null; b.used = 0;
   }
   function strokeLine(ctx, x1, y1, x2, y2, w, color, ox, oy){
     ctx.beginPath();
@@ -524,13 +562,19 @@ body.lb-open{overflow:hidden}
   }
   function drawBoard(b){
     if (!b || !b.ctx) return;
-    var ctx = b.ctx, i;
+    var ctx = b.ctx, i, j, p;
     ctx.clearRect(0, 0, b.w, b.h);
     ctx.lineCap = 'round';
-    for (i = 0; i < b.segs.length; i++)
-      strokeLine(ctx, b.segs[i].x1, b.segs[i].y1, b.segs[i].x2, b.segs[i].y2, b.t + 3.4, 'rgba(35,30,20,.13)', 2.5, 3.2);
-    for (i = 0; i < b.segs.length; i++) drawPipe(ctx, b.segs[i], b.t);
-    for (i = 0; i < b.joints.length; i++) drawJoint(ctx, b.joints[i], b.t);
+    for (i = 0; i < b.paths.length; i++) {
+      p = b.paths[i];
+      ctx.globalAlpha = Math.max(0, Math.min(1, p.alpha));
+      for (j = 0; j < p.segs.length; j++)
+        strokeLine(ctx, p.segs[j].x1, p.segs[j].y1, p.segs[j].x2, p.segs[j].y2,
+                   b.t + 3.4, 'rgba(35,30,20,.13)', 2.5, 3.2);
+      for (j = 0; j < p.segs.length; j++) drawPipe(ctx, p.segs[j], b.t);
+      for (j = 0; j < p.joints.length; j++) drawJoint(ctx, p.joints[j], b.t);
+    }
+    ctx.globalAlpha = 1;
   }
   function setup(){
     var cw = document.documentElement.clientWidth || window.innerWidth;
@@ -551,30 +595,38 @@ body.lb-open{overflow:hidden}
       el.style.height = ch + 'px';
       el.width = Math.round(gutter * dpr);
       el.height = Math.round(ch * dpr);
-      side.ctx = el.getContext('2d');
-      side.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      side.board = makeBoard(gutter, ch);
-      if (side.board) {
-        side.board.ctx = side.ctx;
-        grow(side.board, Math.max(18, Math.floor(side.board.cells * 0.34)));
-        drawBoard(side.board);
+      var ctx = el.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      var board = makeBoard(gutter, ch);
+      if (board) {
+        board.ctx = ctx;
+        grow(board, Math.max(18, Math.floor(board.cells * 0.34)));
+        board.lastT = nowMs();
+        drawBoard(board);
       }
-      side.w = gutter; side.h = ch;
+      side.board = board;
     }
     if (reduce) return;
     if (timer) clearTimeout(timer);
-    timer = setTimeout(tick, 180);
+    timer = setTimeout(tick, GROW_MS);
   }
   function tick(){
     timer = null;
     if (!active) return;
+    var now = nowMs();
     for (var s = 0; s < sides.length; s++) {
       var b = sides[s].board;
       if (!b) continue;
-      grow(b, 2);
+      var dt = now - (b.lastT || now - GROW_MS);
+      b.lastT = now;
+      if (dt < 0 || dt > 600) dt = GROW_MS;
+      if (document.hidden) continue;
+      fadePaths(b, dt);
+      if (b.used > Math.floor(b.cells * DENSITY)) startFade(b);
+      grow(b, GROW_STEPS);
       drawBoard(b);
     }
-    timer = setTimeout(tick, 190);
+    timer = setTimeout(tick, GROW_MS);
   }
   window.addEventListener('resize', function(){
     if (resizeTimer) clearTimeout(resizeTimer);
