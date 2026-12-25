@@ -374,7 +374,7 @@ body.lb-open{overflow:hidden}
    into the freed cells, so the pipes keep intertwining for as long as the page is open. */
 (function(){
   var MAXW = 1040, MIN_GUTTER = 56, GROW_MS = 220, GROW_STEPS = 1;
-  var FADE_MS = 2600, DENSITY = 0.28, SEED = 0.18, MAX_PATH = 18;
+  var FADE_MS = 2600, DENSITY = 0.50, SEED = 0.22, MAX_PATH = 8;
   var TRIM_MAX = 6, MIN_CHAIN = 1;
   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var sides = [
@@ -411,7 +411,7 @@ body.lb-open{overflow:hidden}
     if (cols < 2 || rows < 2) return null;
     return {w: w, h: h, t: t, step: step, pad: pad, cols: cols, rows: rows,
             occ: {}, paths: [], path: null, used: 0, cells: cols * rows,
-            seq: 0, pidSeq: 0, lastT: 0, ctx: null};
+            seq: 0, pidSeq: 0, lastT: 0, ctx: null, flashes: []};
   }
   function nodeX(b, c){ return b.pad + c * b.step; }
   function nodeY(b, r){ return b.pad + r * b.step; }
@@ -443,7 +443,7 @@ body.lb-open{overflow:hidden}
     var p = b.path, DX = [1, -1, 0, 0], DY = [0, 0, 1, -1];
     var i, d, nc, nr, cand = [], moved = false;
     if (!p) return false;
-    if (p.dir >= 0 && Math.random() < 0.72) cand.push(p.dir);
+    if (p.dir >= 0 && Math.random() < 0.66) cand.push(p.dir);
     var order = shuffle([0, 1, 2, 3]);
     for (i = 0; i < 4; i++) {
       d = order[i];
@@ -460,7 +460,7 @@ body.lb-open{overflow:hidden}
       p.segs.push({x1: nodeX(b, p.c), y1: nodeY(b, p.r),
                    x2: nodeX(b, nc), y2: nodeY(b, nr)});
       if (p.dir >= 0 && d !== p.dir) addJoint(b, p, nc, nr, 'elbow');
-      else if (p.len > 0 && (p.len % 4) === 0) addJoint(b, p, nc, nr, 'couple');
+      else if (p.len > 0 && (p.len % 3) === 0) addJoint(b, p, nc, nr, 'couple');
       p.len++; p.c = nc; p.r = nr; p.dir = d;
       moved = true;
       if (p.len >= MAX_PATH) { addJoint(b, p, nc, nr, 'end'); b.path = null; }
@@ -581,6 +581,10 @@ body.lb-open{overflow:hidden}
       }
       if (group.length < 2) continue;
       groups++;
+      var fxm = 0, fym = 0;
+      for (j = 0; j < group.length; j++) { fxm += group[j].x; fym += group[j].y; }
+      b.flashes.push({x: fxm / group.length, y: fym / group.length,
+                      size: group.length, t0: nowMs()});
       var trim = Math.min(TRIM_MAX, 1 + group.length);
       for (j = 0; j < group.length; j++) {
         group[j].used = true;
@@ -655,6 +659,19 @@ body.lb-open{overflow:hidden}
                    b.t + 3.4, 'rgba(35,30,20,.13)', 2.5, 3.2);
       for (j = 0; j < p.segs.length; j++) drawPipe(ctx, p.segs[j], b.t);
       for (j = 0; j < p.joints.length; j++) drawJoint(ctx, p.joints[j], b.t);
+    }
+    var now = nowMs();
+    for (i = b.flashes.length - 1; i >= 0; i--) {
+      var fl = b.flashes[i], age = now - fl.t0, life = 720;
+      if (age < 0 || age >= life) { b.flashes.splice(i, 1); continue; }
+      var q = age / life;
+      var fr = b.t * (0.55 + q * (1.1 + 0.25 * Math.min(3, fl.size)));
+      ctx.globalAlpha = (1 - q) * 0.55;
+      ctx.beginPath(); ctx.arc(fl.x, fl.y, fr, 0, Math.PI * 2);
+      ctx.strokeStyle = '#3d382f'; ctx.lineWidth = Math.max(2.4, b.t * 0.36 * (1 - q * 0.5)); ctx.stroke();
+      ctx.globalAlpha = (1 - q) * 0.95;
+      ctx.beginPath(); ctx.arc(fl.x, fl.y, fr, 0, Math.PI * 2);
+      ctx.strokeStyle = '#fff6d5'; ctx.lineWidth = Math.max(1.2, b.t * 0.2 * (1 - q * 0.5)); ctx.stroke();
     }
     ctx.globalAlpha = 1;
   }
