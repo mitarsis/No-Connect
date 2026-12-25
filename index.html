@@ -713,19 +713,65 @@ body.lb-open{overflow:hidden}
       ctx.fillStyle = '#3d1f18'; ctx.fill();
     }
   }
+  function makeSprite(wCss, hCss, dpr, drawFn){
+    var c = document.createElement('canvas');
+    c.width = Math.max(1, Math.ceil(wCss * dpr));
+    c.height = Math.max(1, Math.ceil(hCss * dpr));
+    var x = c.getContext('2d');
+    x.setTransform(dpr, 0, 0, dpr, 0, 0);
+    x.lineCap = 'round';
+    drawFn(x);
+    return c;
+  }
+  /* Pre-rendered tiles: a tick then costs only drawImage calls (no per-frame gradients or
+     dozens of strokes/arcs), so the gutters stay light however fragmented the network gets. */
+  function buildSprites(b, dpr){
+    var t = b.t, D = b.step, m = Math.ceil(t * 0.5 + 9);
+    var hw = D + 2 * m, hh = 2 * m;
+    function pipeSprite(horiz){
+      var wCss = horiz ? hw : hh, hCss = horiz ? hh : hw;
+      return makeSprite(wCss, hCss, dpr, function(ctx){
+        var x1 = m, y1 = m, x2 = horiz ? m + D : m, y2 = horiz ? m : m + D;
+        strokeLine(ctx, x1, y1, x2, y2, t + 3.4, 'rgba(35,30,20,.13)', 2.5, 3.2);
+        drawPipe(ctx, {x1: x1, y1: y1, x2: x2, y2: y2}, t);
+      });
+    }
+    var jm = Math.ceil(t * 1.05 + 6);
+    return {t: t, dpr: dpr, m: m, hw: hw, hh: hh, h: pipeSprite(true), v: pipeSprite(false),
+            jm: jm, jsize: jm * 2, joints: {}};
+  }
+  function jointSprite(spr, j){
+    var silver = j.used || j.cid < 0;
+    var pk = (j.kind === 'couple' ? 'c' : 'b') + (silver ? 's' : String(j.cid)) +
+             (j.valve && !silver && j.kind !== 'couple' ? 'v' : '-');
+    var s = spr.joints[pk];
+    if (!s) {
+      s = spr.joints[pk] = makeSprite(spr.jsize, spr.jsize, spr.dpr, function(ctx){
+        drawJoint(ctx, {x: spr.jm, y: spr.jm, kind: j.kind,
+                        cid: silver ? -1 : j.cid, used: false,
+                        valve: !silver && j.valve && j.kind !== 'couple'}, spr.t);
+      });
+    }
+    return s;
+  }
   function drawBoard(b){
-    if (!b || !b.ctx) return;
-    var ctx = b.ctx, i, j, p;
+    if (!b || !b.ctx || !b.sprites) return;
+    var ctx = b.ctx, spr = b.sprites, i, j, p, s, jt;
     ctx.clearRect(0, 0, b.w, b.h);
-    ctx.lineCap = 'round';
     for (i = 0; i < b.paths.length; i++) {
       p = b.paths[i];
       ctx.globalAlpha = Math.max(0, Math.min(1, p.alpha));
-      for (j = 0; j < p.segs.length; j++)
-        strokeLine(ctx, p.segs[j].x1, p.segs[j].y1, p.segs[j].x2, p.segs[j].y2,
-                   b.t + 3.4, 'rgba(35,30,20,.13)', 2.5, 3.2);
-      for (j = 0; j < p.segs.length; j++) drawPipe(ctx, p.segs[j], b.t);
-      for (j = 0; j < p.joints.length; j++) drawJoint(ctx, p.joints[j], b.t);
+      for (j = 0; j < p.segs.length; j++) {
+        s = p.segs[j];
+        if (s.y1 === s.y2)
+          ctx.drawImage(spr.h, Math.min(s.x1, s.x2) - spr.m, s.y1 - spr.m, spr.hw, spr.hh);
+        else
+          ctx.drawImage(spr.v, s.x1 - spr.m, Math.min(s.y1, s.y2) - spr.m, spr.hh, spr.hw);
+      }
+      for (j = 0; j < p.joints.length; j++) {
+        jt = p.joints[j];
+        ctx.drawImage(jointSprite(spr, jt), jt.x - spr.jm, jt.y - spr.jm, spr.jsize, spr.jsize);
+      }
     }
     var now = nowMs();
     for (i = b.flashes.length - 1; i >= 0; i--) {
@@ -752,7 +798,7 @@ body.lb-open{overflow:hidden}
       for (var k = 0; k < sides.length; k++) sides[k].el.style.display = 'none';
       return;
     }
-    var dpr = window.devicePixelRatio || 1;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
     active = true;
     for (var s = 0; s < sides.length; s++) {
       var side = sides[s], el = side.el;
@@ -766,6 +812,7 @@ body.lb-open{overflow:hidden}
       var board = makeBoard(gutter, ch);
       if (board) {
         board.ctx = ctx;
+        board.sprites = buildSprites(board, dpr);
         growTo(board, Math.max(2, Math.floor(board.cells * SEED)), 200);
         resolveMatches(board);
         board.lastT = nowMs();
