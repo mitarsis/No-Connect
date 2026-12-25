@@ -548,31 +548,73 @@ body.lb-open{overflow:hidden}
     }
   }
   /* Match mechanic: adjacent fittings of the same colour (4-neighbour, any connected
-     group of 2+) collapse. Every chain touched by the group loses trim cells from its
-     tail (trim = 1 + group size, capped, at least MIN_CHAIN=2 cells stay so no lone
-     dot is ever left behind); the matched
-     fittings turn silver so the same group cannot fire again. */
-  function trimFront(b, p, n){
-    var k = Math.min(n, p.cells.length - MIN_CHAIN);
-    var removed = {}, i;
+     group of 2+) fire. Their fittings turn silver and every chain touched by the group is
+     cut right at the matched fitting: the fitting plus the side of the chain up to the
+     nearest end is removed (at least min(6, 1 + group size) cells when the chain has room,
+     never leaving fewer than MIN_CHAIN=2 cells; the longer piece stays as the chain).
+     Cutting the growing end of the active chain also stops that chain. Keep at least 2
+     cells so a chain never becomes a lone dot. */
+  function cutAtMatch(b, p, cells, n){
+    var i, jt, ck, idx, d, best = -1, bestDist = 1e9, len = p.cells.length;
+    var maxRemove = len - MIN_CHAIN, k = Math.min(n, maxRemove), r, headCut = false, q;
+    var removed = {};
     if (k <= 0) return 0;
-    for (i = 0; i < k; i++) {
-      removed[p.cells[i]] = 1;
-      if (b.occ[p.cells[i]] === p) { delete b.occ[p.cells[i]]; b.used--; }
+    for (i = 0; i < p.joints.length; i++) {
+      jt = p.joints[i];
+      ck = key(jt.c, jt.r);
+      if (!cells[ck]) continue;
+      idx = p.cells.indexOf(ck);
+      if (idx < 0) continue;
+      d = Math.min(idx, len - 1 - idx);
+      if (d < bestDist) { bestDist = d; best = idx; }
     }
-    p.cells.splice(0, k);
-    if (p.segs.length) p.segs.splice(0, Math.min(k, p.segs.length));
+    if (best >= 0 && bestDist + 1 <= maxRemove) {
+      if (best <= len - 1 - best) {          /* cut from the start end through the fitting */
+        r = Math.min(maxRemove, Math.max(best + 1, k));
+        headCut = false;
+      } else {                               /* cut from the growing end through the fitting */
+        r = Math.min(maxRemove, Math.max(len - best, k));
+        headCut = true;
+      }
+    } else {
+      /* too short to cut through the fitting and keep MIN_CHAIN cells: trim k from the
+         end nearest to the matched fitting; the fitting itself stays and just silvers */
+      r = k;
+      headCut = best >= 0 && best > len - 1 - best;
+    }
+    if (r <= 0) return 0;
+    if (headCut) {
+      for (q = len - r; q < len; q++) removed[p.cells[q]] = 1;
+      p.cells.splice(len - r, r);
+      if (p.segs.length) p.segs.splice(Math.max(0, p.segs.length - r), r);
+    } else {
+      for (q = 0; q < r; q++) removed[p.cells[q]] = 1;
+      p.cells.splice(0, r);
+      if (p.segs.length) p.segs.splice(0, Math.min(r, p.segs.length));
+    }
+    for (ck in removed) if (removed.hasOwnProperty(ck)) {
+      if (b.occ[ck] === p) { delete b.occ[ck]; b.used--; }
+    }
     if (p.joints.length) {
-      p.joints = p.joints.filter(function(j){ return !removed[key(j.c, j.r)]; });
+      p.joints = p.joints.filter(function(o){ return !removed[key(o.c, o.r)]; });
     }
+    p.len = p.cells.length - 1;
     if (p.cells.length) {
-      var cp = p.cells[0].split(',');
-      addJoint(b, p, parseInt(cp[0], 10), parseInt(cp[1], 10), 'couple');
-      p.len = p.cells.length - 1;
-      if (p === b.path && p.len === 0) p.dir = -1;
+      var cp = p.cells[headCut ? p.cells.length - 1 : 0].split(',');
+      var cc = parseInt(cp[0], 10), cr = parseInt(cp[1], 10);
+      addJoint(b, p, cc, cr, 'couple');
+      if (headCut) {
+        p.c = cc; p.r = cr;
+        if (p.cells.length >= 2) {
+          var pp = p.cells[p.cells.length - 2].split(',');
+          var dc = cc - parseInt(pp[0], 10), dr = cr - parseInt(pp[1], 10);
+          p.dir = dc === 1 ? 0 : dc === -1 ? 1 : dr === 1 ? 2 : 3;
+        } else p.dir = -1;
+        if (p === b.path) b.path = null;   /* the growing tip was cut off */
+      }
     }
     if (b.used < 0) b.used = 0;
-    return k;
+    return r;
   }
   function resolveMatches(b){
     var active = [], i, j, p;
@@ -615,14 +657,15 @@ body.lb-open{overflow:hidden}
         var op = group[j].owner;
         if (!affected[op._pid]) {
           op._pid = ++b.pidSeq;
-          affected[op._pid] = {p: op, trim: trim};
+          affected[op._pid] = {p: op, trim: trim, cells: {}};
         } else if (affected[op._pid].trim < trim) {
           affected[op._pid].trim = trim;
         }
+        affected[op._pid].cells[key(group[j].c, group[j].r)] = 1;
       }
     }
     for (var id in affected) {
-      if (affected.hasOwnProperty(id)) trimFront(b, affected[id].p, affected[id].trim);
+      if (affected.hasOwnProperty(id)) cutAtMatch(b, affected[id].p, affected[id].cells, affected[id].trim);
     }
     return groups;
   }
