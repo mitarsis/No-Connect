@@ -374,7 +374,7 @@ body.lb-open{overflow:hidden}
    into the freed cells, so the pipes keep intertwining for as long as the page is open. */
 (function(){
   var MAXW = 1040, MIN_GUTTER = 56, GROW_MS = 220, GROW_STEPS = 1;
-  var FADE_MS = 2600, DENSITY = 0.50, SEED = 0.22, MAX_PATH = 8;
+  var FADE_MS = 900, DENSITY = 0.50, SEED = 0.22, MAX_PATH = 8;
   var TRIM_MAX = 6, MIN_CHAIN = 2;   /* 2 cells = one visible pipe segment, never a lone dot */
   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var sides = [
@@ -487,15 +487,18 @@ body.lb-open{overflow:hidden}
     b.path = null;
     return false;
   }
-  function removePath(b, p){
+  function releaseCells(b, p){
     var k;
     for (k = 0; k < p.cells.length; k++) {
       if (b.occ[p.cells[k]] === p) { delete b.occ[p.cells[k]]; b.used--; }
     }
+    if (b.used < 0) b.used = 0;
+  }
+  function removePath(b, p){
+    releaseCells(b, p);
     var idx = b.paths.indexOf(p);
     if (idx >= 0) b.paths.splice(idx, 1);
     if (b.path === p) b.path = null;
-    if (b.used < 0) b.used = 0;
   }
   function hasDying(b){
     for (var i = 0; i < b.paths.length; i++) if (b.paths[i].dying) return true;
@@ -519,17 +522,19 @@ body.lb-open{overflow:hidden}
     if (!v) return false;
     v.dying = true;
     if (b.path === v) b.path = null;
+    /* free the cells right away: growth and matches keep going while the chain fades out
+       as a ghost, instead of freezing the gutters for the whole fade */
+    releaseCells(b, v);
     return true;
   }
   function fadePaths(b, dt){
-    var i, p, k;
+    var i, p;
     for (i = b.paths.length - 1; i >= 0; i--) {
       p = b.paths[i];
       if (!p.dying) continue;
       p.alpha -= dt / FADE_MS;
       if (p.alpha <= 0) removePath(b, p);
     }
-    if (b.used < 0) b.used = 0;
   }
   /* growth stops at the target occupancy: the gutters stay sparse, the network
      never creeps up to a wall of pipes */
@@ -620,6 +625,7 @@ body.lb-open{overflow:hidden}
     var active = [], i, j, p;
     for (i = 0; i < b.paths.length; i++) {
       p = b.paths[i];
+      if (p.dying) continue;            /* fading ghosts no longer take part in matches */
       for (j = 0; j < p.joints.length; j++) {
         var jt = p.joints[j];
         if (jt.cid >= 0 && !jt.used) active.push(jt);
@@ -838,7 +844,7 @@ body.lb-open{overflow:hidden}
       fadePaths(b, dt);
       var target = Math.max(2, Math.floor(b.cells * DENSITY));
       if (b.used >= target) startFade(b);
-      else growTo(b, target, GROW_STEPS);
+      if (b.used < target) growTo(b, target, GROW_STEPS);
       resolveMatches(b);
       drawBoard(b);
     }
