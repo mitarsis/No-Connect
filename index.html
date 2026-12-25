@@ -373,8 +373,8 @@ body.lb-open{overflow:hidden}
    The network never resets: one old chain fades out at a time while new chains grow
    into the freed cells, so the pipes keep intertwining for as long as the page is open. */
 (function(){
-  var MAXW = 1040, MIN_GUTTER = 56, GROW_MS = 200, GROW_STEPS = 1;
-  var FADE_MS = 3200, DENSITY = 0.52, MAX_PATH = 24;
+  var MAXW = 1040, MIN_GUTTER = 56, GROW_MS = 220, GROW_STEPS = 1;
+  var FADE_MS = 2600, DENSITY = 0.28, SEED = 0.18, MAX_PATH = 18;
   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var sides = [
     {el: document.getElementById('pipesL'), board: null},
@@ -510,12 +510,14 @@ body.lb-open{overflow:hidden}
     }
     if (b.used < 0) b.used = 0;
   }
-  function grow(b, steps){
+  /* growth stops at the target occupancy: the gutters stay sparse, the network
+     never creeps up to a wall of pipes */
+  function growTo(b, target, maxSteps){
     var n = 0, guard = 0;
-    while (n < steps && guard < steps * 6) {
+    while (n < maxSteps && b.used < target && guard < maxSteps * 6) {
       guard++;
       if (!b.path) {
-        if (!startPath(b)) { startFade(b); break; }
+        if (!startPath(b)) break;
         continue;
       }
       if (stepPath(b)) n++;
@@ -604,7 +606,7 @@ body.lb-open{overflow:hidden}
       var board = makeBoard(gutter, ch);
       if (board) {
         board.ctx = ctx;
-        grow(board, Math.max(12, Math.floor(board.cells * 0.26)));
+        growTo(board, Math.max(2, Math.floor(board.cells * SEED)), 200);
         board.lastT = nowMs();
         drawBoard(board);
       }
@@ -626,8 +628,9 @@ body.lb-open{overflow:hidden}
       if (dt < 0 || dt > 600) dt = GROW_MS;
       if (document.hidden) continue;
       fadePaths(b, dt);
-      if (b.used > Math.floor(b.cells * DENSITY)) startFade(b);
-      grow(b, GROW_STEPS);
+      var target = Math.max(2, Math.floor(b.cells * DENSITY));
+      if (b.used >= target) startFade(b);
+      else growTo(b, target, GROW_STEPS);
       drawBoard(b);
     }
     timer = setTimeout(tick, GROW_MS);
