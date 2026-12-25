@@ -375,7 +375,7 @@ body.lb-open{overflow:hidden}
 (function(){
   var MAXW = 1040, MIN_GUTTER = 56, GROW_MS = 220, GROW_STEPS = 1;
   var FADE_MS = 2600, DENSITY = 0.50, SEED = 0.22, MAX_PATH = 8;
-  var TRIM_MAX = 6, MIN_CHAIN = 1;
+  var TRIM_MAX = 6, MIN_CHAIN = 2;   /* 2 cells = one visible pipe segment, never a lone dot */
   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var sides = [
     {el: document.getElementById('pipesL'), board: null},
@@ -429,11 +429,20 @@ body.lb-open{overflow:hidden}
     return true;
   }
   function startPath(b){
-    var tries = 0, c, r, p;
+    var tries = 0, c, r, p, ok = false, k, nc, nr;
+    var DX = [1, -1, 0, 0], DY = [0, 0, 1, -1];
     do {
       c = rnd(b.cols); r = rnd(b.rows); tries++;
-    } while (b.occ[key(c, r)] && tries < 160);
-    if (b.occ[key(c, r)]) return false;
+      ok = !b.occ[key(c, r)];
+      if (ok) {
+        ok = false;
+        for (k = 0; k < 4; k++) {
+          nc = c + DX[k]; nr = r + DY[k];
+          if (nc >= 0 && nc < b.cols && nr >= 0 && nr < b.rows && !b.occ[key(nc, nr)]) { ok = true; break; }
+        }
+      }
+    } while (!ok && tries < 160);
+    if (!ok) return false;
     p = {cells: [], segs: [], joints: [], alpha: 1, dying: false, c: c, r: r, dir: -1, len: 0};
     b.occ[key(c, r)] = p; b.used++; p.cells.push(key(c, r));
     b.paths.push(p); b.path = p;
@@ -473,9 +482,20 @@ body.lb-open{overflow:hidden}
       break;
     }
     if (moved) return true;
+    if (p.cells.length < 2) { removePath(b, p); return false; }
     addJoint(b, p, p.c, p.r, 'end');
     b.path = null;
     return false;
+  }
+  function removePath(b, p){
+    var k;
+    for (k = 0; k < p.cells.length; k++) {
+      if (b.occ[p.cells[k]] === p) { delete b.occ[p.cells[k]]; b.used--; }
+    }
+    var idx = b.paths.indexOf(p);
+    if (idx >= 0) b.paths.splice(idx, 1);
+    if (b.path === p) b.path = null;
+    if (b.used < 0) b.used = 0;
   }
   function hasDying(b){
     for (var i = 0; i < b.paths.length; i++) if (b.paths[i].dying) return true;
@@ -507,13 +527,7 @@ body.lb-open{overflow:hidden}
       p = b.paths[i];
       if (!p.dying) continue;
       p.alpha -= dt / FADE_MS;
-      if (p.alpha <= 0) {
-        for (k = 0; k < p.cells.length; k++) {
-          if (b.occ[p.cells[k]] === p) { delete b.occ[p.cells[k]]; b.used--; }
-        }
-        if (b.path === p) b.path = null;
-        b.paths.splice(i, 1);
-      }
+      if (p.alpha <= 0) removePath(b, p);
     }
     if (b.used < 0) b.used = 0;
   }
@@ -521,18 +535,22 @@ body.lb-open{overflow:hidden}
      never creeps up to a wall of pipes */
   function growTo(b, target, maxSteps){
     var n = 0, guard = 0;
-    while (n < maxSteps && b.used < target && guard < maxSteps * 6) {
+    while (n < maxSteps && guard < maxSteps * 6) {
       guard++;
       if (!b.path) {
+        if (b.used >= target) break;
         if (!startPath(b)) break;
+        if (stepPath(b)) n++;          /* a fresh chain takes its first segment at once */
         continue;
       }
+      if (b.used >= target) break;
       if (stepPath(b)) n++;
     }
   }
   /* Match mechanic: adjacent fittings of the same colour (4-neighbour, any connected
      group of 2+) collapse. Every chain touched by the group loses trim cells from its
-     tail (trim = 1 + group size, capped, at least MIN_CHAIN cells stay); the matched
+     tail (trim = 1 + group size, capped, at least MIN_CHAIN=2 cells stay so no lone
+     dot is ever left behind); the matched
      fittings turn silver so the same group cannot fire again. */
   function trimFront(b, p, n){
     var k = Math.min(n, p.cells.length - MIN_CHAIN);
