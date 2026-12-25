@@ -29,7 +29,12 @@ button{font:inherit}
 img{display:block;max-width:100%;height:auto}
 a:focus-visible,button:focus-visible,img.zoom:focus-visible,.lb-close:focus-visible{outline:2px dotted #3f4a1e;outline-offset:2px}
 
-.window{max-width:1040px;margin:26px auto;background:var(--sheet);border:1px solid #757163;box-shadow:4px 4px 0 rgba(0,0,0,.16)}
+.window{position:relative;z-index:1;max-width:1040px;margin:26px auto;background:var(--sheet);border:1px solid #757163;box-shadow:4px 4px 0 rgba(0,0,0,.16)}
+/* classic Windows 3D pipes in the desktop gutters (shown only when the side strips exist) */
+.pipes-side{position:fixed;top:0;bottom:0;height:100vh;z-index:0;display:none;pointer-events:none}
+#pipesL{left:0}
+#pipesR{right:0}
+@media print{.pipes-side{display:none !important}}
 .titlebar{display:flex;align-items:center;gap:8px;padding:7px 12px;background:linear-gradient(90deg,#173f42,#3a7a7e);color:#fff;font-weight:bold;font-size:13px}
 .titlebar img{width:16px;height:16px;border-radius:3px}
 .titlebar .ver{margin-left:auto;font-weight:normal;font-size:12px;opacity:.9}
@@ -119,6 +124,8 @@ body.lb-open{overflow:hidden}
 </style>
 </head>
 <body>
+<canvas class="pipes-side" id="pipesL" aria-hidden="true"></canvas>
+<canvas class="pipes-side" id="pipesR" aria-hidden="true"></canvas>
 <div class="window">
   <div class="titlebar">
       <span>&lt;&#10071&gt; No Connect — клиент сети MeshCore для Windows</span>
@@ -359,6 +366,221 @@ body.lb-open{overflow:hidden}
       } else { fallback(); }
     });
   });
+})();
+</script>
+<script>
+/* Side gutters on desktop: classic Windows 3D Pipes as a quiet animated background.
+   Nothing is drawn while the page is narrower than the window plus two gutters. */
+(function(){
+  var MAXW = 1040, MIN_GUTTER = 56;
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var sides = [
+    {el: document.getElementById('pipesL'), board: null, ctx: null},
+    {el: document.getElementById('pipesR'), board: null, ctx: null}
+  ];
+  if (!sides[0].el || !sides[0].el.getContext) return;
+  var active = false, timer = null, resizeTimer = null;
+  var PALETTES = [
+    ['#7fb8bb', '#2f6f73', '#173f42'],   /* teal */
+    ['#b9c783', '#5d6b30', '#2f3818'],   /* olive */
+    ['#e0c589', '#8a6a33', '#4a3617'],   /* brass */
+    ['#d9947f', '#8f3f31', '#4d2119']    /* brick */
+  ];
+  var WEIGHTS = [0.46, 0.24, 0.2, 0.1];
+
+  function rnd(n){ return Math.floor(Math.random() * n); }
+  function pickPalette(){
+    var r = Math.random(), a = 0, i;
+    for (i = 0; i < WEIGHTS.length; i++) { a += WEIGHTS[i]; if (r <= a) return PALETTES[i]; }
+    return PALETTES[0];
+  }
+  function key(c, r){ return c + ',' + r; }
+
+  function makeBoard(w, h){
+    if (w < 12 || h < 40) return null;
+    var t = w >= 260 ? 17 : w >= 150 ? 14 : w >= 90 ? 11 : 8;
+    var step = Math.max(14, Math.round(t * 2.45));
+    var pad = Math.round(t + 5);
+    var cols = Math.floor((w - 2 * pad) / step) + 1;
+    var rows = Math.floor((h - 2 * pad) / step) + 1;
+    if (cols < 2 || rows < 2) return null;
+    return {w: w, h: h, t: t, step: step, pad: pad, cols: cols, rows: rows,
+            occ: {}, segs: [], joints: [], path: null, cells: cols * rows, used: 0};
+  }
+  function nodeX(b, c){ return b.pad + c * b.step; }
+  function nodeY(b, r){ return b.pad + r * b.step; }
+  function addJoint(b, c, r, kind, forcePal){
+    var pal = forcePal || pickPalette();
+    var valve = (kind !== 'couple') && (Math.random() < 0.11);
+    b.joints.push({x: nodeX(b, c), y: nodeY(b, r), kind: kind, pal: pal, valve: valve});
+  }
+  function startPath(b){
+    var tries = 0, c, r;
+    do {
+      c = rnd(b.cols); r = rnd(b.rows); tries++;
+    } while (b.occ[key(c, r)] && tries < 120);
+    if (b.occ[key(c, r)]) return false;
+    b.occ[key(c, r)] = 1; b.used++;
+    b.path = {c: c, r: r, dir: -1, len: 0};
+    addJoint(b, c, r, 'start');
+    return true;
+  }
+  function shuffle(a){
+    var i, j, t;
+    for (i = a.length - 1; i > 0; i--) { j = rnd(i + 1); t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+  function stepPath(b){
+    var p = b.path, DX = [1, -1, 0, 0], DY = [0, 0, 1, -1];
+    var i, d, nc, nr, cand = [], moved = false;
+    if (!p) return false;
+    if (p.dir >= 0 && Math.random() < 0.56) cand.push(p.dir);
+    var order = shuffle([0, 1, 2, 3]);
+    for (i = 0; i < 4; i++) {
+      d = order[i];
+      if (p.dir >= 0 && d === (p.dir ^ 1)) continue;
+      if (cand.indexOf(d) < 0) cand.push(d);
+    }
+    for (i = 0; i < cand.length; i++) {
+      d = cand[i];
+      nc = p.c + DX[d]; nr = p.r + DY[d];
+      if (nc < 0 || nc >= b.cols || nr < 0 || nr >= b.rows) continue;
+      if (b.occ[key(nc, nr)]) continue;
+      var x1 = nodeX(b, p.c), y1 = nodeY(b, p.r);
+      var x2 = nodeX(b, nc), y2 = nodeY(b, nr);
+      b.occ[key(nc, nr)] = 1; b.used++;
+      b.segs.push({x1: x1, y1: y1, x2: x2, y2: y2});
+      if (p.dir >= 0 && d !== p.dir) addJoint(b, nc, nr, 'elbow');
+      else if (p.len > 0 && (p.len % 6) === 0) addJoint(b, nc, nr, 'couple');
+      p.len++; p.c = nc; p.r = nr; p.dir = d;
+      moved = true;
+      break;
+    }
+    if (moved) return true;
+    addJoint(b, p.c, p.r, 'end');
+    b.path = null;
+    return false;
+  }
+  function grow(b, steps){
+    var n = 0, guard = 0;
+    while (n < steps && guard < steps * 4) {
+      guard++;
+      if (!b.path) {
+        if (!startPath(b)) {
+          if (b.segs.length) { resetBoard(b); startPath(b); }
+          break;
+        }
+        continue;
+      }
+      stepPath(b);
+      n++;
+    }
+  }
+  function resetBoard(b){
+    b.occ = {}; b.segs = []; b.joints = []; b.path = null; b.used = 0;
+  }
+  function strokeLine(ctx, x1, y1, x2, y2, w, color, ox, oy){
+    ctx.beginPath();
+    ctx.moveTo(x1 + (ox || 0), y1 + (oy || 0));
+    ctx.lineTo(x2 + (ox || 0), y2 + (oy || 0));
+    ctx.lineWidth = w; ctx.strokeStyle = color; ctx.stroke();
+  }
+  function drawPipe(ctx, s, t){
+    var dx = s.x2 - s.x1, dy = s.y2 - s.y1, len = Math.sqrt(dx * dx + dy * dy) || 1;
+    var px = -dy / len, py = dx / len;
+    var sign = (px * -1 + py * -1) >= 0 ? 1 : -1;
+    var off = t * 0.21 * sign;
+    strokeLine(ctx, s.x1, s.y1, s.x2, s.y2, t + 3.4, '#4b463c', 0, 0);
+    strokeLine(ctx, s.x1, s.y1, s.x2, s.y2, t, '#c7c2b2', 0, 0);
+    strokeLine(ctx, s.x1, s.y1, s.x2, s.y2, t * 0.3, '#7c7668', px * -off * 1.15, py * -off * 1.15);
+    strokeLine(ctx, s.x1, s.y1, s.x2, s.y2, t * 0.3, 'rgba(255,253,244,.82)', px * off, py * off);
+  }
+  function drawJoint(ctx, j, t){
+    var r = j.kind === 'couple' ? t * 0.74 : t * 0.98;
+    ctx.beginPath(); ctx.arc(j.x + 2, j.y + 3, r + 2, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(35,30,20,.18)'; ctx.fill();
+    ctx.beginPath(); ctx.arc(j.x, j.y, r + 2.3, 0, Math.PI * 2);
+    ctx.fillStyle = '#3d382f'; ctx.fill();
+    var g = ctx.createRadialGradient(j.x - r * 0.35, j.y - r * 0.4, r * 0.12, j.x, j.y, r * 1.12);
+    g.addColorStop(0, j.pal[0]); g.addColorStop(0.5, j.pal[1]); g.addColorStop(1, j.pal[2]);
+    ctx.beginPath(); ctx.arc(j.x, j.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = g; ctx.fill();
+    ctx.beginPath(); ctx.arc(j.x, j.y, r * 0.6, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255,255,255,.24)';
+    ctx.lineWidth = Math.max(1, t * 0.09); ctx.stroke();
+    if (j.valve) {
+      var vr = r * 1.2, vw = Math.max(2, t * 0.26);
+      ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.arc(j.x, j.y, vr + 1.6, 0, Math.PI * 2);
+      ctx.strokeStyle = '#3d1f18'; ctx.lineWidth = vw + 2.4; ctx.stroke();
+      ctx.beginPath(); ctx.arc(j.x, j.y, vr, 0, Math.PI * 2);
+      ctx.strokeStyle = '#a8402f'; ctx.lineWidth = vw; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(j.x - vr, j.y); ctx.lineTo(j.x + vr, j.y);
+      ctx.moveTo(j.x, j.y - vr); ctx.lineTo(j.x, j.y + vr);
+      ctx.strokeStyle = '#c65f4a'; ctx.lineWidth = Math.max(1.5, vw * 0.72); ctx.stroke();
+      ctx.beginPath(); ctx.arc(j.x, j.y, vw * 0.62, 0, Math.PI * 2);
+      ctx.fillStyle = '#3d1f18'; ctx.fill();
+    }
+  }
+  function drawBoard(b){
+    if (!b || !b.ctx) return;
+    var ctx = b.ctx, i;
+    ctx.clearRect(0, 0, b.w, b.h);
+    ctx.lineCap = 'round';
+    for (i = 0; i < b.segs.length; i++)
+      strokeLine(ctx, b.segs[i].x1, b.segs[i].y1, b.segs[i].x2, b.segs[i].y2, b.t + 3.4, 'rgba(35,30,20,.13)', 2.5, 3.2);
+    for (i = 0; i < b.segs.length; i++) drawPipe(ctx, b.segs[i], b.t);
+    for (i = 0; i < b.joints.length; i++) drawJoint(ctx, b.joints[i], b.t);
+  }
+  function setup(){
+    var cw = document.documentElement.clientWidth || window.innerWidth;
+    var ch = window.innerHeight || document.documentElement.clientHeight;
+    var gutter = Math.floor((cw - MAXW) / 2);
+    if (gutter < MIN_GUTTER || ch < 120) {
+      active = false;
+      if (timer) { clearTimeout(timer); timer = null; }
+      for (var k = 0; k < sides.length; k++) sides[k].el.style.display = 'none';
+      return;
+    }
+    var dpr = window.devicePixelRatio || 1;
+    active = true;
+    for (var s = 0; s < sides.length; s++) {
+      var side = sides[s], el = side.el;
+      el.style.display = 'block';
+      el.style.width = gutter + 'px';
+      el.style.height = ch + 'px';
+      el.width = Math.round(gutter * dpr);
+      el.height = Math.round(ch * dpr);
+      side.ctx = el.getContext('2d');
+      side.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      side.board = makeBoard(gutter, ch);
+      if (side.board) {
+        side.board.ctx = side.ctx;
+        grow(side.board, Math.max(18, Math.floor(side.board.cells * 0.34)));
+        drawBoard(side.board);
+      }
+      side.w = gutter; side.h = ch;
+    }
+    if (reduce) return;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(tick, 180);
+  }
+  function tick(){
+    timer = null;
+    if (!active) return;
+    for (var s = 0; s < sides.length; s++) {
+      var b = sides[s].board;
+      if (!b) continue;
+      grow(b, 2);
+      drawBoard(b);
+    }
+    timer = setTimeout(tick, 190);
+  }
+  window.addEventListener('resize', function(){
+    if (resizeTimer) clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(setup, 140);
+  });
+  setup();
 })();
 </script>
 </body>
