@@ -1,0 +1,312 @@
+/*
+ * proto_test.c - checks for mc_proto.c, no radio and no GUI involved.
+ *
+ * Build: dev\harness\build-proto-test.bat   (or cl proto_test.c mc_proto.c)
+ * Run:   proto_test.exe  ->  "checks=N fails=0"
+ *
+ * Every check prints nothing on success; a failure prints the file, line and expression.
+ * ASCII only.
+ */
+#include <stdio.h>
+#include <string.h>
+
+#include "mc_proto.h"
+
+static int g_checks;
+static int g_fails;
+
+#define CHECK(cond) \
+    do { \
+        g_checks++; \
+        if (!(cond)) { \
+            g_fails++; \
+            printf("FAIL %d: %s\n", __LINE__, #cond); \
+        } \
+    } while (0)
+
+#define CHECK_EQ(a, b) \
+    do { \
+        long va_ = (long)(a), vb_ = (long)(b); \
+        g_checks++; \
+        if (va_ != vb_) { \
+            g_fails++; \
+            printf("FAIL %d: %s == %s (%ld vs %ld)\n", __LINE__, #a, #b, va_, vb_); \
+        } \
+    } while (0)
+
+static void put32le(unsigned char *p, unsigned int v)
+{
+    p[0] = (unsigned char)(v & 0xFF);
+    p[1] = (unsigned char)((v >> 8) & 0xFF);
+    p[2] = (unsigned char)((v >> 16) & 0xFF);
+    p[3] = (unsigned char)((v >> 24) & 0xFF);
+}
+
+/* a contact-list record, 144 bytes: the layout the firmware sends for 0x03 */
+static int build_contact(unsigned char *p, int n, const char *name, int type,
+                         unsigned int adv, int lat, int lon, int path_len)
+{
+    int i;
+    memset(p, 0, (size_t)n);
+    p[0] = 0x03;
+    for (i = 0; i < MC_PUBKEY_LEN; i++) p[1 + i] = (unsigned char)(0xA0 + i);
+    p[33] = (unsigned char)type;
+    p[35] = (unsigned char)path_len;
+    for (i = 0; i < MC_PATH_MAX; i++) p[36 + i] = (unsigned char)(0x40 + (i % 16));
+    for (i = 0; name[i] && i < MC_NAME_LEN; i++) p[100 + i] = (unsigned char)name[i];
+    if (n >= 136) put32le(p + 132, adv);
+    if (n >= 144) {
+        put32le(p + 136, (unsigned int)lat);
+        put32le(p + 140, (unsigned int)lon);
+    }
+    return n;
+}
+
+int main(void)
+{
+    unsigned char buf[512], out[512];
+    mc_contact_t c;
+    mc_channel_t ch;
+    int i, h, b;
+
+    /* ---------------- framing ---------------- */
+    buf[0] = 0x01;
+    CHECK_EQ(mc_frame_wrap(buf, 0, out, sizeof(out)), 3);
+    CHECK_EQ(out[0], MC_TX_MARKER);
+    CHECK_EQ(out[1], 0);
+    CHECK_EQ(out[2], 0);
+
+    CHECK_EQ(mc_frame_wrap(buf, 1, out, sizeof(out)), 4);
+    CHECK_EQ(out[3], 0x01);
+
+    memset(buf, 0x5A, sizeof(buf));
+    CHECK_EQ(mc_frame_wrap(buf, MC_TX_MAX, out, sizeof(out)), MC_TX_MAX + 3);
+    CHECK_EQ(out[1], (unsigned char)(MC_TX_MAX & 0xFF));
+    CHECK_EQ(out[2], 0);
+    CHECK_EQ(out[MC_TX_MAX + 2], 0x5A);
+
+    CHECK_EQ(mc_frame_wrap(buf, MC_TX_MAX + 1, out, sizeof(out)), -1);
+    CHECK_EQ(mc_frame_wrap(buf, -1, out, sizeof(out)), -1);
+    CHECK_EQ(mc_frame_wrap(buf, 10, out, 12), -2);
+    CHECK_EQ(mc_frame_wrap(buf, 10, out, 13), 13);
+    CHECK_EQ(mc_frame_wrap(NULL, 0, out, sizeof(out)), 3);
+
+    CHECK_EQ(mc_frame_check(MC_RX_MARKER, 0), 1);
+    CHECK_EQ(mc_frame_check(MC_RX_MARKER, MC_RX_MAX), 1);
+    CHECK_EQ(mc_frame_check(MC_RX_MARKER, MC_RX_MAX + 1), 0);
+    CHECK_EQ(mc_frame_check(MC_TX_MARKER, 10), 0);
+    CHECK_EQ(mc_frame_check(MC_RX_MARKER, -1), 0);
+
+    /* ---------------- the path_length byte ---------------- */
+    CHECK_EQ(mc_path_hops(0), 0);
+    CHECK_EQ(mc_path_hops(3), 3);
+    CHECK_EQ(mc_path_hops(0x43), 3);
+    CHECK_EQ(mc_path_hops(0x83), 3);
+    CHECK_EQ(mc_path_hops(0xFF), -1);
+    CHECK_EQ(mc_path_hops(-1), -1);
+
+    CHECK_EQ(mc_path_bytes(0), 0);
+    CHECK_EQ(mc_path_bytes(3), 3);
+    CHECK_EQ(mc_path_bytes(0x43), 6);
+    CHECK_EQ(mc_path_bytes(0x83), 9);
+    CHECK_EQ(mc_path_bytes(0xC3), 12);
+    CHECK_EQ(mc_path_bytes(0xFF), 0);
+    CHECK_EQ(mc_path_bytes(-5), 0);
+
+    for (h = 0; h <= 0x3F; h++) {
+        for (b = 1; b <= 4; b++) {
+            int pl = mc_path_pack(h, b);
+            if (h == 0x3F && b == 4) {
+                CHECK_EQ(pl, -1);           /* would collide with the 0xFF sentinel */
+                continue;
+            }
+            CHECK(pl >= 0);
+            CHECK_EQ(mc_path_hops(pl), h);
+            CHECK_EQ(mc_path_bytes(pl), h * b);
+        }
+    }
+    CHECK_EQ(mc_path_pack(-1, 1), -1);
+    CHECK_EQ(mc_path_pack(64, 1), -1);
+    CHECK_EQ(mc_path_pack(3, 0), -1);
+    CHECK_EQ(mc_path_pack(3, 5), -1);
+
+    /* ---------------- UTF-8 fitting ---------------- */
+    CHECK_EQ(mc_text_fit("", 10), 0);
+    CHECK_EQ(mc_text_fit("abc", 10), 3);
+    CHECK_EQ(mc_text_fit("abc", 2), 2);
+    CHECK_EQ(mc_text_fit("abc", 0), 0);
+    /* two-byte characters: 4 bytes fit, the third character would need 6 */
+    CHECK_EQ(mc_text_fit("\xD0\xBF\xD1\x80\xD0\xB8", 5), 4);
+    CHECK_EQ(mc_text_fit("\xD0\xBF\xD1\x80\xD0\xB8", 6), 6);
+    CHECK_EQ(mc_text_fit("a\xD0\xBF", 2), 1);
+    /* a four-byte character never half-fits */
+    CHECK_EQ(mc_text_fit("\xF0\x9F\x98\x80", 3), 0);
+    CHECK_EQ(mc_text_fit("\xF0\x9F\x98\x80", 4), 4);
+    /* a broken sequence at the end of the string stops the count */
+    CHECK_EQ(mc_text_fit("abc\xD0", 10), 3);
+
+    /* ---------------- contact records ---------------- */
+    build_contact(buf, 144, "TestNode", 3, 0x11223344u, 55672625, 37617300, 0x43);
+    CHECK_EQ(mc_contact_parse(buf, 144, 1, &c), 1);
+    CHECK_EQ(c.pub[0], 0xA0);
+    CHECK_EQ(c.pub[31], 0xBF);
+    CHECK_EQ(c.type, 3);
+    CHECK(strcmp(c.name, "TestNode") == 0);
+    CHECK_EQ(c.has_adv, 1);
+    CHECK_EQ(c.adv, 0x11223344u);
+    CHECK_EQ(c.has_pos, 1);
+    CHECK_EQ(c.lat, 55672625);
+    CHECK_EQ(c.lon, 37617300);
+    CHECK_EQ(c.path_len, 0x43);
+    CHECK_EQ(c.path_bytes, 6);
+    CHECK_EQ(c.path[0], 0x40);
+    CHECK_EQ(c.path[5], 0x45);
+
+    /* shorter than the name: refuse instead of reading whatever follows */
+    CHECK_EQ(mc_contact_parse(buf, 131, 1, &c), 0);
+    CHECK_EQ(mc_contact_parse(buf, 0, 1, &c), 0);
+
+    /* 132: name is there, no timestamp, no position */
+    build_contact(buf, 132, "Short", 1, 0x11223344u, 1, 2, 3);
+    CHECK_EQ(mc_contact_parse(buf, 132, 1, &c), 1);
+    CHECK(strcmp(c.name, "Short") == 0);
+    CHECK_EQ(c.has_adv, 0);
+    CHECK_EQ(c.has_pos, 0);
+
+    /* 136: timestamp but still no position */
+    build_contact(buf, 136, "NoPos", 2, 0x0A0B0C0Du, 1, 2, 0);
+    CHECK_EQ(mc_contact_parse(buf, 136, 1, &c), 1);
+    CHECK_EQ(c.has_adv, 1);
+    CHECK_EQ(c.adv, 0x0A0B0C0Du);
+    CHECK_EQ(c.has_pos, 0);
+
+    /* 140: half a position is still no position */
+    CHECK_EQ(mc_contact_parse(buf, 140, 1, &c), 1);
+    CHECK_EQ(c.has_pos, 0);
+
+    /* the advert push is a different layout: the tail is never trusted */
+    build_contact(buf, 144, "Push", 1, 0x11223344u, 55672625, 37617300, 3);
+    CHECK_EQ(mc_contact_parse(buf, 144, 0, &c), 1);
+    CHECK_EQ(c.has_adv, 0);
+    CHECK_EQ(c.has_pos, 0);
+    CHECK_EQ(c.path_bytes, 3);
+
+    /* negative coordinates survive the cast */
+    build_contact(buf, 144, "South", 1, 1u, -55672625, -37617300, 0);
+    CHECK_EQ(mc_contact_parse(buf, 144, 1, &c), 1);
+    CHECK_EQ(c.lat, -55672625);
+    CHECK_EQ(c.lon, -37617300);
+
+    /* a truncated frame is refused whole: the name field alone needs 132 bytes */
+    build_contact(buf, 40, "Trunc", 1, 0x11223344u, 0, 0, 0x83);
+    CHECK_EQ(mc_contact_parse(buf, 40, 1, &c), 0);
+
+    /* a path that would need more than 64 bytes is refused: the contract says at most 64 */
+    build_contact(buf, 144, "Long", 1, 0, 0, 0, 0xBF);        /* 63 hops x 3 bytes = 189 */
+    CHECK_EQ(mc_contact_check(buf, 144, 1), MC_CONTACT_BAD_PATH);
+    CHECK_EQ(mc_contact_parse(buf, 144, 1, &c), 0);
+    /* exactly 64 bytes of path are still accepted: 32 hops on 2-byte hashes */
+    build_contact(buf, 144, "Fit64", 1, 0, 0, 0, 0x60);
+    CHECK_EQ(mc_contact_check(buf, 144, 1), MC_CONTACT_OK);
+    CHECK_EQ(mc_contact_parse(buf, 144, 1, &c), 1);
+    CHECK_EQ(c.path_bytes, MC_PATH_MAX);
+    CHECK_EQ(c.path[MC_PATH_MAX - 1], 0x40 + ((MC_PATH_MAX - 1) % 16));
+
+    /* a name that fills the field is terminated at 32 */
+    build_contact(buf, 144, "0123456789012345678901234567890123456789", 1, 0, 0, 0, 0);
+    CHECK_EQ(mc_contact_parse(buf, 144, 1, &c), 1);
+    CHECK_EQ((int)strlen(c.name), MC_NAME_LEN);
+
+    /* structural validation: a record from a different layout is refused with a reason */
+    build_contact(buf, 144, "BadType", 0, 0, 0, 0, 0);
+    CHECK_EQ(mc_contact_check(buf, 144, 1), MC_CONTACT_BAD_TYPE);
+    CHECK_EQ(mc_contact_parse(buf, 144, 1, &c), 0);
+    build_contact(buf, 144, "BadType", 9, 0, 0, 0, 0);
+    CHECK_EQ(mc_contact_check(buf, 144, 1), MC_CONTACT_BAD_TYPE);
+    build_contact(buf, 144, "BadMarker", 1, 0, 0, 0, 0);
+    buf[0] = 0x7F;
+    CHECK_EQ(mc_contact_check(buf, 144, 1), MC_CONTACT_BAD_MARK);
+    build_contact(buf, 144, "ZeroKey", 1, 0, 0, 0, 0);
+    memset(buf + 1, 0, MC_PUBKEY_LEN);
+    CHECK_EQ(mc_contact_check(buf, 144, 1), MC_CONTACT_BAD_PUB);
+    build_contact(buf, 144, "Bad\x01Name", 1, 0, 0, 0, 0);
+    CHECK_EQ(mc_contact_check(buf, 144, 1), MC_CONTACT_BAD_NAME);
+    build_contact(buf, 144, "BadUtf", 1, 0, 0, 0, 0);
+    buf[100] = 0xC3; buf[101] = 0x28; buf[102] = 0;
+    CHECK_EQ(mc_contact_check(buf, 144, 1), MC_CONTACT_BAD_NAME);
+    build_contact(buf, 144, "Utf8", 1, 0, 0, 0, 0);
+    memcpy(buf + 100, "\xD0\x9F\xD1\x80\xD0\xB8\xD0\xB2\xD0\xB5\xD1\x82", 12);
+    CHECK_EQ(mc_contact_check(buf, 144, 1), MC_CONTACT_OK);
+    CHECK_EQ(mc_contact_parse(buf, 144, 1, &c), 1);
+    CHECK(strcmp(c.name, "\xD0\x9F\xD1\x80\xD0\xB8\xD0\xB2\xD0\xB5\xD1\x82") == 0);
+    CHECK(strcmp(mc_contact_reason(MC_CONTACT_BAD_TYPE), "bad type") == 0);
+    CHECK(strcmp(mc_contact_reason(MC_CONTACT_BAD_PATH), "bad path") == 0);
+    CHECK_EQ(mc_contact_check(buf, 131, 1), MC_CONTACT_SHORT);
+    CHECK_EQ(mc_contact_check(NULL, 144, 1), MC_CONTACT_BAD_MARK);
+
+    /* ---------------- channels ---------------- */
+    memset(buf, 0, sizeof(buf));
+    buf[0] = 0x12;
+    buf[1] = 7;
+    memcpy(buf + 2, "general", 7);
+    for (i = 0; i < MC_CHAN_SECRET; i++) buf[34 + i] = (unsigned char)(i + 1);
+    CHECK_EQ(mc_channel_parse(buf, 50, &ch), 1);
+    CHECK_EQ(ch.index, 7);
+    CHECK(strcmp(ch.name, "general") == 0);
+    CHECK_EQ(ch.secret[0], 1);
+    CHECK_EQ(ch.secret[15], 16);
+
+    CHECK_EQ(mc_channel_parse(buf, 49, &ch), 0);
+
+    memset(buf + 2, 0, 32);
+    CHECK_EQ(mc_channel_parse(buf, 50, &ch), 1);
+    CHECK_EQ((int)strlen(ch.name), 0);
+
+    memset(buf + 2, 'x', 32);
+    CHECK_EQ(mc_channel_parse(buf, 50, &ch), 1);
+    CHECK_EQ((int)strlen(ch.name), MC_NAME_LEN);
+    CHECK_EQ(mc_channel_check(buf, 50), MC_CHAN_OK);
+
+    /* channel validation: wrong packet byte or non-text name is refused */
+    buf[0] = 0x11;
+    CHECK_EQ(mc_channel_check(buf, 50), MC_CHAN_BAD_MARK);
+    CHECK_EQ(mc_channel_parse(buf, 50, &ch), 0);
+    buf[0] = 0x12;
+    memset(buf + 2, 0, 32);
+    buf[2] = 0x01;
+    CHECK_EQ(mc_channel_check(buf, 50), MC_CHAN_BAD_NAME);
+    memset(buf + 2, 0, 32);
+    buf[2] = 0xC3; buf[3] = 0x28; buf[4] = 0;
+    CHECK_EQ(mc_channel_check(buf, 50), MC_CHAN_BAD_NAME);
+    CHECK_EQ(mc_channel_check(buf, 49), MC_CHAN_SHORT);
+    CHECK_EQ(mc_channel_check(NULL, 50), MC_CHAN_BAD_MARK);
+    CHECK(strcmp(mc_channel_reason(MC_CHAN_BAD_NAME), "bad name") == 0);
+    CHECK(strcmp(mc_channel_reason(MC_CHAN_SHORT), "too short") == 0);
+
+    /* ---------------- 0x09 update: one flag changed, the record kept ---------------- */
+    memset(buf, 0, sizeof(buf));
+    build_contact(buf, 144, "fav node", 2, 0x11223344u, -123456, 654321, 0x42);
+    CHECK_EQ(mc_contact_parse(buf, 144, 1, &c), 1);
+    CHECK_EQ(mc_contact_update_frame(out, sizeof(out), &c, 1), 144);
+    CHECK_EQ(out[0], MC_CMD_ADD_UPDATE_CONTACT);
+    CHECK_EQ(out[34], 1);                       /* the favourite bit */
+    CHECK_EQ(out[35], 0x42);                    /* the same route */
+    CHECK_EQ(memcmp(out + 1, c.pub, 32), 0);
+    CHECK_EQ(memcmp(out + 36, c.path, c.path_bytes), 0);
+    CHECK_EQ(memcmp(out + 100, "fav node", 8), 0);
+    CHECK_EQ(out[132], 0x44);                   /* advert time, little-endian */
+    CHECK_EQ(out[135], 0x11);
+    CHECK_EQ(memcmp(out + 136, buf + 136, 8), 0);   /* the position survives */
+
+    c.has_pos = 0;
+    CHECK_EQ(mc_contact_update_frame(out, sizeof(out), &c, 0), 136);
+    CHECK_EQ(out[34], 0);                       /* clearing works too */
+    c.path_len = -1;
+    c.path_bytes = 0;
+    CHECK_EQ(mc_contact_update_frame(out, sizeof(out), &c, 1), 136);
+    CHECK_EQ(out[35], 255);                     /* unknown route stays unknown */
+    CHECK_EQ(mc_contact_update_frame(out, 135, &c, 1), -1);
+
+    printf("checks=%d fails=%d\n", g_checks, g_fails);
+    return g_fails ? 1 : 0;
+}
