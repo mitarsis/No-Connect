@@ -373,8 +373,8 @@ body.lb-open{overflow:hidden}
    The network never resets: one old chain fades out at a time while new chains grow
    into the freed cells, so the pipes keep intertwining for as long as the page is open. */
 (function(){
-  var MAXW = 1040, MIN_GUTTER = 56, GROW_MS = 190, GROW_STEPS = 2;
-  var FADE_MS = 2300, DENSITY = 0.80;
+  var MAXW = 1040, MIN_GUTTER = 56, GROW_MS = 200, GROW_STEPS = 1;
+  var FADE_MS = 3200, DENSITY = 0.52, MAX_PATH = 24;
   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var sides = [
     {el: document.getElementById('pipesL'), board: null},
@@ -389,6 +389,7 @@ body.lb-open{overflow:hidden}
     ['#d9947f', '#8f3f31', '#4d2119']    /* brick */
   ];
   var WEIGHTS = [0.46, 0.24, 0.2, 0.1];
+  var SILVER = ['#e6e1d3', '#a8a294', '#5e594e'];
 
   function rnd(n){ return Math.floor(Math.random() * n); }
   function nowMs(){ return (window.performance && performance.now) ? performance.now() : Date.now(); }
@@ -414,8 +415,10 @@ body.lb-open{overflow:hidden}
   function nodeX(b, c){ return b.pad + c * b.step; }
   function nodeY(b, r){ return b.pad + r * b.step; }
   function addJoint(b, p, c, r, kind){
+    var coupling = kind === 'couple';
     p.joints.push({x: nodeX(b, c), y: nodeY(b, r), kind: kind,
-                   pal: pickPalette(), valve: kind !== 'couple' && Math.random() < 0.11});
+                   pal: coupling ? SILVER : pickPalette(),
+                   valve: !coupling && Math.random() < 0.07});
   }
   function startPath(b){
     var tries = 0, c, r, p;
@@ -438,7 +441,7 @@ body.lb-open{overflow:hidden}
     var p = b.path, DX = [1, -1, 0, 0], DY = [0, 0, 1, -1];
     var i, d, nc, nr, cand = [], moved = false;
     if (!p) return false;
-    if (p.dir >= 0 && Math.random() < 0.56) cand.push(p.dir);
+    if (p.dir >= 0 && Math.random() < 0.72) cand.push(p.dir);
     var order = shuffle([0, 1, 2, 3]);
     for (i = 0; i < 4; i++) {
       d = order[i];
@@ -455,9 +458,10 @@ body.lb-open{overflow:hidden}
       p.segs.push({x1: nodeX(b, p.c), y1: nodeY(b, p.r),
                    x2: nodeX(b, nc), y2: nodeY(b, nr)});
       if (p.dir >= 0 && d !== p.dir) addJoint(b, p, nc, nr, 'elbow');
-      else if (p.len > 0 && (p.len % 6) === 0) addJoint(b, p, nc, nr, 'couple');
+      else if (p.len > 0 && (p.len % 8) === 0) addJoint(b, p, nc, nr, 'couple');
       p.len++; p.c = nc; p.r = nr; p.dir = d;
       moved = true;
+      if (p.len >= MAX_PATH) { addJoint(b, p, nc, nr, 'end'); b.path = null; }
       break;
     }
     if (moved) return true;
@@ -534,7 +538,7 @@ body.lb-open{overflow:hidden}
     strokeLine(ctx, s.x1, s.y1, s.x2, s.y2, t * 0.3, 'rgba(255,253,244,.82)', px * off, py * off);
   }
   function drawJoint(ctx, j, t){
-    var r = j.kind === 'couple' ? t * 0.74 : t * 0.98;
+    var r = j.kind === 'couple' ? t * 0.56 : t * 0.78;
     ctx.beginPath(); ctx.arc(j.x + 2, j.y + 3, r + 2, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(35,30,20,.18)'; ctx.fill();
     ctx.beginPath(); ctx.arc(j.x, j.y, r + 2.3, 0, Math.PI * 2);
@@ -547,7 +551,7 @@ body.lb-open{overflow:hidden}
     ctx.strokeStyle = 'rgba(255,255,255,.24)';
     ctx.lineWidth = Math.max(1, t * 0.09); ctx.stroke();
     if (j.valve) {
-      var vr = r * 1.2, vw = Math.max(2, t * 0.26);
+      var vr = r * 1.08, vw = Math.max(1.6, t * 0.2);
       ctx.lineCap = 'round';
       ctx.beginPath(); ctx.arc(j.x, j.y, vr + 1.6, 0, Math.PI * 2);
       ctx.strokeStyle = '#3d1f18'; ctx.lineWidth = vw + 2.4; ctx.stroke();
@@ -600,7 +604,7 @@ body.lb-open{overflow:hidden}
       var board = makeBoard(gutter, ch);
       if (board) {
         board.ctx = ctx;
-        grow(board, Math.max(18, Math.floor(board.cells * 0.34)));
+        grow(board, Math.max(12, Math.floor(board.cells * 0.26)));
         board.lastT = nowMs();
         drawBoard(board);
       }
