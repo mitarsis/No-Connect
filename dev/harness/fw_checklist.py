@@ -231,16 +231,18 @@ def main():
             check("DEVICE_QUERY -> DEVICE_INFO", bool(err), "unsupported (ERR %s)" % (
                 err.hex() if err else "no reply"))
 
-        # contacts dump
+        # contacts dump (a freshly flashed node has 0 contacts: compare with CONTACT_START count)
         t0 = time.time()
         lk.send(bytes([0x04]))
         fs = lk.pump(12.0, lambda x: any(f and f[0] == 0x04 for f in x))
         recs = [f for f in fs if f and f[0] == 0x03]
         done = any(f and f[0] == 0x04 for f in fs)
+        startf = next((f for f in fs if f and f[0] == 0x02), None)
+        declared = u32(startf, 1) if startf and len(startf) >= 5 else -1
         lens = sorted(set(len(r) for r in recs))
-        check("GET_CONTACTS dump", done and bool(recs),
-              "records=%d lens=%s start=%s end=%s %.1fs" % (
-                  len(recs), lens, any(f and f[0] == 0x02 for f in fs), done, time.time() - t0))
+        check("GET_CONTACTS dump", done and startf is not None and declared == len(recs),
+              "records=%d declared=%d lens=%s end=%s %.1fs" % (
+                  len(recs), declared, lens, done, time.time() - t0))
 
         # channels, one by one (paced)
         got = 0
