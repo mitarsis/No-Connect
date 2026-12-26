@@ -28,6 +28,22 @@ installer, Electron, Qt or external runtime (static CRT). Runs on **Windows 7 SP
 over Wi-Fi (TCP) and USB/COM; Bluetooth LE is Windows 10/11 only and uses the `noconnect-ble.exe`
 helper.
 
+## How it works
+
+A computer has no LoRa radio, so the client never transmits on its own. It connects to a
+**companion node** — a MeshCore board running companion firmware — over USB/COM, Wi-Fi (TCP) or
+Bluetooth LE. That node is your gateway to the air.
+
+Everything else goes through its radio: **channels and direct messages**, **rooms**, **repeaters**,
+sensors and other nodes are separate boards in the MeshCore network. A room is not plugged into the
+PC: you log into it over the air through the companion node's radio. Repeaters and rooms are managed
+remotely with commands over the air (some room operations need the USB console of the room board
+itself).
+
+```text
+computer ── USB/COM · TCP · BLE ── companion node ── radio ── repeaters, rooms, other nodes
+```
+
 ## Features
 
 - **Several nodes as one.** The built-in hub on `127.0.0.1:5098` merges companion nodes: shared
@@ -78,10 +94,9 @@ No installation: unpack into any folder and run `noconnect.exe` (settings and da
 
 - **One TCP client per node.** A new TCP connection replaces the old one: a phone and a PC will not
   hold Wi-Fi links to the same node at once.
-- **For rooms, connect the companion over USB/COM** (`usecom=1`, `com=COM8`): on some companion
-  firmware builds the TCP server stops accepting connections after a session drop until reboot. The
-  room itself is a separate board on the air; the client reaches it through the companion's radio.
-  This is a firmware bug, unrelated to the single-client limit.
+- **For rooms, connect the companion node over USB/COM** (`usecom=1`, `com=COM8`): on some companion
+  firmware builds the TCP server stops accepting connections after a session drop until reboot. This
+  is a firmware bug, unrelated to the single-client limit.
 
 ## Documentation
 
@@ -98,10 +113,11 @@ All docs except this README are in Russian.
 
 - **OS:** Windows 7 SP1, 8/8.1, 10, 11 (x86/x64). TCP and USB/COM everywhere; BLE only on Windows
   10/11 with a BLE 4.2+ adapter and `noconnect-ble.exe` next to the client.
-- **Node firmware:** MeshCore **companion** (e.g. `companion_radio`), protocol code 3 or newer
-  (firmware 1.12+, tested on 1.18.x). Stock repeater / room server / sensor are not supported as the
-  main node — they are reachable only through the console over USB/COM. Model, firmware and protocol
-  code are shown in About, Info and diagnostics; unsupported commands are marked and disabled.
+- **Companion node firmware:** MeshCore **companion** (e.g. `companion_radio`), protocol code 3 or
+  newer (firmware 1.12+, tested on 1.18.x). Stock repeater / room server / sensor are not supported as
+  the main node — they are reachable only through the console over USB/COM. Model, firmware and
+  protocol code are shown in About, Info and diagnostics; unsupported commands are marked and
+  disabled.
 - Writing radio or other node settings can take the node off the mesh — change deliberately and keep a
   backup. Changing Wi-Fi needs a password and a node reboot. USB companion support depends on the
   board: some expose the port only to the bootloader and console.
