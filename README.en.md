@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  English · <a href="README.md">Русский</a> · <a href="https://mitarsis.github.io/No-Connect/">Website (RU)</a>
+  English · <a href="README.md">Русский</a> · <a href="https://mitarsis.github.io/No-Connect/en/">Website</a>
 </p>
 
 <p align="center">
@@ -55,7 +55,7 @@ computer ── USB/COM · TCP · BLE ── companion node ── radio ── 
   windows or as **Chat beside** tabs; ACK tracking with up to five attempts, then a queue. Quotes and
   replies, `@` mentions, `Ctrl+F` search, input history, drafts.
 - **Rooms.** Password login (remembered per room), posts and history, owner panel, permissions/ACL,
-  over-the-air CLI. See [`docs/ROOM.md`](docs/ROOM.md) (Russian).
+  over-the-air CLI. See [`docs/ROOM.md`](docs/ROOM.md).
 - **Map and neighbours.** Offline Natural Earth 10m basemap (~10 MB) embedded in the exe: no tiles,
   API keys or network; three themes; markers, links, tooltips, RX/TX rings; a Neighbours tab (SNR,
   route, last heard). The map opens as a tab or a floating window.
