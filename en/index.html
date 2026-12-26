@@ -1,0 +1,864 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>No Connect — MeshCore network client for Windows</title>
+<meta name="description" content="No Connect is a free Windows client for the MeshCore network. Written in C against the Win32 API: one exe, no WebView2 or installer. Runs on Windows 7 SP1 and later (x86/x64). Channels, direct messages, rooms, an offline map, a built-in multi-node hub, repeater callout and a channel catalogue.">
+<link rel="canonical" href="https://mitarsis.github.io/No-Connect/en/">
+<link rel="alternate" hreflang="ru" href="https://mitarsis.github.io/No-Connect/">
+<link rel="alternate" hreflang="en" href="https://mitarsis.github.io/No-Connect/en/">
+<link rel="alternate" hreflang="x-default" href="https://mitarsis.github.io/No-Connect/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://mitarsis.github.io/No-Connect/en/">
+<meta property="og:title" content="No Connect — MeshCore network client for Windows">
+<meta property="og:description" content="Channels, direct messages, rooms, map and node settings for MeshCore in one window.">
+<meta property="og:image" content="https://mitarsis.github.io/No-Connect/assets/no-connect-logo.png">
+<meta name="twitter:card" content="summary">
+<meta name="theme-color" content="#1f4d50">
+<link rel="icon" href="../assets/favicon.ico">
+<style>
+:root{
+  --page:#d9d6ca; --sheet:#f5f3eb; --paper:#fbfaf5; --ink:#1d241f; --dim:#586158;
+  --line:#a7a292; --line-soft:#cbc7b8; --olive:#5d6b30; --olive-dark:#3f4a1e;
+  --teal:#2f6f73; --teal-dark:#1f4d50;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--page);color:var(--ink);font:14px/1.55 Tahoma,Verdana,"Segoe UI",sans-serif}
+a{color:#1f5d61}
+a:hover{color:#0f3d40}
+button{font:inherit}
+img{display:block;max-width:100%;height:auto}
+a:focus-visible,button:focus-visible,img.zoom:focus-visible,.lb-close:focus-visible{outline:2px dotted #3f4a1e;outline-offset:2px}
+
+.window{position:relative;z-index:1;max-width:1040px;margin:26px auto;background:var(--sheet);border:1px solid #757163;box-shadow:4px 4px 0 rgba(0,0,0,.16)}
+/* classic Windows 3D pipes in the desktop gutters (shown only when the side strips exist) */
+.pipes-side{position:fixed;top:0;bottom:0;height:100vh;z-index:0;display:none;pointer-events:none}
+#pipesL{left:0}
+#pipesR{right:0}
+@media print{.pipes-side{display:none !important}}
+.titlebar{display:flex;align-items:center;gap:8px;padding:7px 12px;background:linear-gradient(90deg,#173f42,#3a7a7e);color:#fff;font-weight:bold;font-size:13px}
+.titlebar img{width:16px;height:16px;border-radius:3px}
+.titlebar .ver{margin-left:auto;font-weight:normal;font-size:12px;opacity:.9}
+.menubar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:#e7e3d7;border-bottom:1px solid var(--line);padding:6px 14px;font-size:13px}
+.menubar a{color:var(--ink);text-decoration:none;border-bottom:1px solid transparent}
+.menubar a:hover{border-color:var(--olive);color:#000}
+.menubar .sep{color:#9b9687}
+.menubar .right{margin-left:auto;display:flex;align-items:center;gap:10px}
+.menubar .en{color:#1f5d61}
+.content{padding:22px 26px 26px}
+
+.hero{display:grid;grid-template-columns:1.05fr .95fr;gap:28px;align-items:start;padding-bottom:8px}
+.hero h1{font-size:32px;line-height:1.15;margin:0 0 10px;letter-spacing:-.01em}
+.brand{display:flex;align-items:center;gap:14px;margin:0 0 12px}
+.brand h1{margin:0}
+.brand img{width:72px;height:72px;flex:none}
+.hero .lead{font-size:15.5px;margin:0 0 10px;max-width:56ch}
+.hero p{margin:0 0 10px;max-width:58ch}
+.hero .small{font-size:12.5px;color:var(--dim);margin:0 0 14px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0 8px}
+.btn{display:inline-block;text-decoration:none;font-weight:bold;font-size:13px;color:#1d241f;padding:7px 14px;border:1px solid #7c786a;border-radius:2px;background:#e9e5d8;box-shadow:inset 1px 1px 0 #fff,inset -1px -1px 0 #b9b4a3}
+.btn:hover{background:#f1ede1;color:#000}
+.btn.primary{background:linear-gradient(180deg,#eef3df,#cbd7aa);border-color:#75834d;color:#1f2a10}
+.btn.primary:hover{background:linear-gradient(180deg,#f4f8e8,#d4dfb5)}
+.release-note{font-size:12px;color:var(--dim);margin-top:6px}
+
+.shot{border:2px solid;border-color:#8d8879 #fff #fff #8d8879;background:#fff;padding:4px}
+.shot img{cursor:zoom-in;border:1px solid #b9b4a3}
+.shot img:hover{filter:brightness(1.03)}
+.caption{font-size:12px;color:var(--dim);margin-top:6px;text-align:center}
+.hero .shot{margin-top:2px}
+
+h2{font-size:19px;margin:28px 0 10px;padding-bottom:4px;border-bottom:1px solid var(--line-soft)}
+h2 .hint{font-size:12px;font-weight:normal;color:var(--dim);margin-left:8px}
+
+.features{display:grid;grid-template-columns:1fr 1fr;gap:14px 30px}
+.feature h3{font-size:14px;margin:0 0 3px}
+.feature p{margin:0;font-size:13.5px;color:#303a33}
+.feature code,.download code,.support code,.hero code{font:12.5px/1.4 Consolas,"Courier New",monospace;background:#e9e6da;border:1px solid #d2cec0;padding:0 3px;border-radius:2px}
+
+.shots{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+
+.box{background:#ebe8dc;border:1px solid var(--line);padding:14px 16px}
+.download{display:grid;grid-template-columns:1.3fr .7fr;gap:22px;align-items:start}
+.download h3{margin:0 0 6px;font-size:16px}
+.download p{margin:0 0 10px}
+.download ul{margin:6px 0 0;padding-left:18px;font-size:13px}
+.download li{margin:3px 0}
+.req{font-size:12.5px;color:var(--dim);margin:10px 0 0}
+.req b{color:#3c453d}
+
+.support{max-width:760px}
+.support p{margin:0 0 10px;max-width:70ch}
+.wallet-label{font-size:12px;color:#4b4d40;margin-top:12px}
+.wallet-label span{color:#77786a}
+.wallet{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0 10px}
+.wallet code{flex:1 1 320px;font:13px/1.4 Consolas,"Courier New",monospace;background:#fff;border:1px solid #9f9a8a;padding:7px 9px;border-radius:0;word-break:break-all;color:#1d241f}
+.copy{font-size:12.5px;font-weight:bold;padding:7px 11px;border:1px solid #7c786a;border-radius:2px;background:#e9e5d8;box-shadow:inset 1px 1px 0 #fff,inset -1px -1px 0 #b9b4a3;cursor:pointer;white-space:nowrap}
+.copy:hover{background:#f1ede1}
+.copy.ok{background:#dcefd8;border-color:#7fa377}
+.note{font-size:12px;color:var(--dim)}
+
+footer{margin-top:28px;padding-top:10px;border-top:1px solid var(--line-soft);font-size:12px;color:var(--dim);display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+footer a{color:var(--dim)}
+footer .right{margin-left:auto}
+
+/* click-to-enlarge lightbox */
+.lightbox{position:fixed;inset:0;z-index:1000;background:rgba(10,14,12,.88);display:none;align-items:center;justify-content:center;padding:28px 20px 44px;cursor:zoom-out}
+.lightbox.open{display:flex}
+.lightbox img{max-width:min(1280px,96vw);max-height:calc(100vh - 96px);width:auto;height:auto;border:2px solid #fff;background:#111;cursor:default;box-shadow:0 20px 60px rgba(0,0,0,.55)}
+.lightbox .lb-close{position:absolute;top:12px;right:16px;width:36px;height:36px;border-radius:2px;border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.12);color:#fff;font:22px/32px Tahoma,sans-serif;text-align:center;cursor:pointer}
+.lightbox .lb-close:hover{background:rgba(255,255,255,.24)}
+.lightbox .lb-cap{position:absolute;left:20px;right:20px;bottom:12px;text-align:center;color:#e3e8e5;font-size:12.5px}
+body.lb-open{overflow:hidden}
+
+@media (max-width:820px){
+  .window{margin:0;border-left:0;border-right:0;box-shadow:none}
+  .content{padding:16px}
+  .hero{grid-template-columns:1fr;gap:18px}
+  .hero h1{font-size:27px}
+  .brand img{width:56px;height:56px}
+  .features{grid-template-columns:1fr}
+  .shots{grid-template-columns:1fr}
+  .download{grid-template-columns:1fr}
+  .menubar .right{margin-left:0}
+}
+</style>
+</head>
+<body>
+<canvas class="pipes-side" id="pipesL" aria-hidden="true"></canvas>
+<canvas class="pipes-side" id="pipesR" aria-hidden="true"></canvas>
+<div class="window">
+  <div class="titlebar">
+      <span>&lt;&#10071&gt; No Connect — MeshCore network client for Windows</span>
+    <span class="ver">alpha · <span id="ver">v0.1.8-alpha</span></span>
+  </div>
+  <div class="menubar">
+    <a href="#features">Features</a><span class="sep">|</span>
+    <a href="#shots">Demo</a><span class="sep">|</span>
+    <a href="#download">Download</a><span class="sep">|</span>
+    <a href="#support">Support</a><span class="sep">|</span>
+    <a href="https://github.com/mitarsis/No-Connect">GitHub</a><span class="sep">|</span>
+    <a href="https://github.com/mitarsis/No-Connect/blob/main/README.en.md">Docs</a>
+    <span class="right"><a class="en" href="../">Русский</a></span>
+  </div>
+
+  <div class="content">
+      <section class="hero">
+          <div>
+              <div class="brand">
+                  <img src="../assets/no-connect-logo.png" alt="No Connect logo" width="72" height="72">
+                  <h1>No Connect</h1>
+              </div>
+              <p class="lead">A portable client for the MeshCore network.</p>
+              <p>Runs without installation on Windows 7 SP1 and later (x86/x64).</p>
+              <p class="small">Transports: Wi-Fi, USB, Bluetooth*</p>
+              <div class="actions">
+                  <a class="btn primary" id="dl-main" href="https://github.com/mitarsis/No-Connect/releases/latest">Download free</a>
+                  <a class="btn" href="https://github.com/mitarsis/No-Connect">Source code on GitHub</a>
+              </div>
+              <div class="release-note" id="relmeta">Free, MIT license. Archive about 12 MB.</div>
+              <p class="small" style="margin-top:10px">* Bluetooth LE needs Windows 10/11, a BLE 4.2+ adapter and the <code>noconnect-ble.exe</code> helper next to <code>noconnect.exe</code>.</p>
+          </div>
+          <div>
+              <div class="shot"><img class="zoom" src="../assets/demo-main.gif" alt="No Connect window: conversation tabs and settings" title="Click to enlarge" width="960" height="600" loading="eager"></div>
+              <div class="caption">Click the picture to enlarge.</div>
+          </div>
+      </section>
+
+      <h2 id="features">Features</h2>
+      <div class="features">
+          <div class="feature">
+              <h3>No installation, no extra dependencies</h3>
+              <p>The client is one portable file. Written in C against the Win32 API, with no Electron, Qt, WebView2, installer or background services.</p>
+          </div>
+          <div class="feature">
+              <h3>Classic interface</h3>
+              <p>Contact tree, grey panels, gradients and bevels in the spirit of early-2000s software. Icons, portraits and markers are drawn in code.</p>
+          </div>
+          <div class="feature">
+              <h3>Merging what all your nodes hear</h3>
+              <p>Antennas can be placed in different spots within range. The built-in hub connects them and merges the stream. Contacts and channels are combined, messages are not duplicated, and TCP, COM and BLE transports can be mixed. The primary node is used for sending.</p>
+          </div>
+          <div class="feature">
+              <h3>Pictures in chat</h3>
+              <p>An image from a file or clipboard is uploaded to a hosting service (meshpic.org/basepic.com), and a link is inserted into the input field. Incoming links to these hosts are downloaded by the client and shown as a picture inside the conversation.</p>
+          </div>
+          <div class="feature">
+              <h3>Map without internet</h3>
+              <p>A vector world map (about 10 MB) is already inside the exe. No tiles, API keys or network requests: three themes, node markers, link lines, zoom and drag work offline.</p>
+          </div>
+      </div>
+      <h2 id="shots">Demo <span class="hint">interface overview</span></h2>
+      <div class="shots">
+          <div>
+              <div class="shot"><img class="zoom" src="../assets/demo-channels.gif" alt="No Connect channels: new messages arrive" title="Click to enlarge" width="960" height="600" loading="lazy"></div>
+              <div class="caption">Channels: new messages arrive, unread counters grow</div>
+          </div>
+          <div>
+              <div class="shot"><img class="zoom" src="../assets/demo-map.gif" alt="No Connect map: 44 test nodes, zoom and tooltips" title="Click to enlarge" width="800" height="500" loading="lazy"></div>
+              <div class="caption">Map: 44 test nodes, zoom and tooltips</div>
+          </div>
+      </div>
+
+      <h2 id="download">Download</h2>
+      <div class="box download">
+          <div>
+              <h3>Windows archive</h3>
+              <p>The archive contains the client <code>noconnect.exe</code>, the <code>noconnect-ble.exe</code> helper, a sample settings file, README in Russian and English, and documentation in the <code>docs</code> folder (in Russian). Unpack it into any folder and run the client. Settings and data are stored next to the program.</p>
+              <div class="actions" style="margin:10px 0 6px">
+                  <a class="btn primary" id="dl-zip" href="https://github.com/mitarsis/No-Connect/releases/latest">Download latest version</a>
+                  <a class="btn" id="dl-page" href="https://github.com/mitarsis/No-Connect/releases/latest">Releases and checksums</a>
+              </div>
+              <p class="req"><b>System requirements:</b> Windows 7 SP1, 8 / 8.1, 10 or 11 (x86/x64). Wi-Fi (TCP) and USB/COM work on all supported systems. Bluetooth LE is Windows 10/11 only: a BLE 4.2+ adapter and <code>noconnect-ble.exe</code> next to <code>noconnect.exe</code> are required.</p>
+              <p class="req"><b>Node firmware:</b> MeshCore companion, protocol code 3 or newer (firmware 1.12+, tested on 1.18.x). Stock repeater, room server and sensor are not supported as the main node — USB/COM console only.</p>
+              <p class="req">This is an early alpha (0.1.x): the interface and local file format may still change.</p>
+          </div>
+          <div>
+              <b style="font-size:13px">What is in the archive</b>
+              <ul>
+                  <li><code>noconnect.exe</code> — the client</li>
+                  <li><code>noconnect-ble.exe</code> — BLE helper</li>
+                  <li><code>README.md</code>, <code>README.en.md</code></li>
+                  <li><code>docs/</code> — manual, rooms, repeaters, BLE, development</li>
+                  <li><code>noconnect.ini.example</code></li>
+                  <li><code>LICENSE</code>, <code>THIRD-PARTY.md</code>, demo pictures and logos</li>
+              </ul>
+          </div>
+      </div>
+
+      <h2 id="support">Support the author</h2>
+      <div class="box support">
+          <p>No Connect is distributed free of charge, with source code open under MIT. There are no subscriptions, ads or paid versions. The client collects no statistics and sends nothing to the developer. It goes online only for pictures, the MeshCoreTel channel catalogue (if needed), and GitHub update checks.</p>
+      </div><br>If the program has been useful and you would like to thank the author, you can send crypto in an EVM-compatible network or in the TON network:</p>
+      <div class="wallet-label"><b>EVM-compatible networks</b> <span>Ethereum, Polygon, BNB Chain, Arbitrum, Base, Optimism and others</span></div>
+      <div class="wallet">
+          <code id="wallet">0xf410F934d25D4Ee7b6c29Bc0281824cdeb08ee72</code>
+          <button class="copy" id="copy-wallet" type="button">Copy address</button>
+      </div>
+      <div class="wallet-label"><b>TON</b> <span>Toncoin and jettons on the TON network</span></div>
+      <div class="wallet">
+          <code id="wallet-ton">UQBu6FgoLX1BJzxHr5NLDInLFwFZeTH2RgT3PUCSs-eI1cyy</code>
+          <button class="copy" id="copy-wallet-ton" type="button">Copy address</button>
+      </div>
+      <p class="note">Send only within the selected network: the EVM address to EVM-compatible networks, the TON address to the TON network. Check the address before sending.</p>
+  </div>
+
+    <footer>
+      <span>© 2026 No Connect · MIT</span>
+      <a href="https://github.com/mitarsis/No-Connect">GitHub</a>
+      <a href="https://github.com/mitarsis/No-Connect/blob/main/README.en.md">README</a>
+      <a href="../">Русский</a>
+      <a href="https://github.com/mitarsis/No-Connect/blob/main/docs/USAGE.md">Manual (RU)</a>
+      <span class="right">C · Win32 API</span>
+    </footer>
+  </div>
+</div>
+
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Enlarged image">
+  <div class="lb-close" id="lb-close" role="button" tabindex="0" aria-label="Close">×</div>
+  <img id="lb-img" alt="">
+  <div class="lb-cap" id="lb-cap"></div>
+</div>
+
+<script>
+(function(){
+  /* latest release tag and asset links */
+  var api = 'https://api.github.com/repos/mitarsis/No-Connect/releases/latest';
+  var ver = document.getElementById('ver');
+  var meta = document.getElementById('relmeta');
+  var dlMain = document.getElementById('dl-main');
+  var dlZip = document.getElementById('dl-zip');
+  var dlPage = document.getElementById('dl-page');
+  if (window.fetch) {
+    fetch(api, {headers: {'Accept': 'application/vnd.github+json'}}).then(function(r){
+      if (!r.ok) throw new Error('http ' + r.status);
+      return r.json();
+    }).then(function(rel){
+      if (!rel || !rel.tag_name) return;
+      var tag = rel.tag_name;
+      ver.textContent = tag;
+      var assets = rel.assets || [];
+      var zip = null, exe = null;
+      for (var i = 0; i < assets.length; i++) {
+        var n = assets[i].name || '';
+        if (/\.zip$/i.test(n)) zip = assets[i];
+        if (/^noconnect\.exe$/i.test(n)) exe = assets[i];
+      }
+      if (zip && zip.browser_download_url) {
+        dlZip.href = zip.browser_download_url;
+        dlZip.textContent = 'Download ' + zip.name;
+        dlMain.href = zip.browser_download_url;
+      } else if (exe && exe.browser_download_url) {
+        dlMain.href = exe.browser_download_url;
+      }
+      if (rel.html_url) dlPage.href = rel.html_url;
+      if (rel.published_at) {
+        var d = new Date(rel.published_at);
+        var ds = ('0' + d.getDate()).slice(-2) + '.' + ('0' + (d.getMonth() + 1)).slice(-2) + '.' + d.getFullYear();
+        var size = zip && zip.size ? ' Archive ' + (Math.round(zip.size / 1048576 * 10) / 10) + ' MB.' : '';
+        meta.textContent = 'Release ' + tag + ' · ' + ds + '.' + size + ' Free, MIT license.';
+      }
+    }).catch(function(){});
+  }
+
+  /* lightbox: click a demo image to open it at full size */
+  var lb = document.getElementById('lightbox');
+  var lbImg = document.getElementById('lb-img');
+  var lbCap = document.getElementById('lb-cap');
+  var lbClose = document.getElementById('lb-close');
+  var lastZoom = null;
+  function openLb(img) {
+    lastZoom = img;
+    lbImg.src = img.currentSrc || img.src;
+    lbImg.alt = img.alt || '';
+    lbCap.textContent = (img.alt || '') + ' · click outside or press Esc to close';
+    lb.classList.add('open');
+    lb.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('lb-open');
+    lbClose.focus();
+  }
+  function closeLb() {
+    lb.classList.remove('open');
+    lb.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('lb-open');
+    lbImg.removeAttribute('src');
+    if (lastZoom && lastZoom.focus) lastZoom.focus();
+    lastZoom = null;
+  }
+  var zooms = document.querySelectorAll('img.zoom');
+  for (var i = 0; i < zooms.length; i++) {
+    zooms[i].setAttribute('tabindex', '0');
+    zooms[i].setAttribute('role', 'button');
+    zooms[i].addEventListener('click', function(){ openLb(this); });
+    zooms[i].addEventListener('keydown', function(e){
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openLb(this); }
+    });
+  }
+  lb.addEventListener('click', closeLb);
+  lbImg.addEventListener('click', function(e){ e.stopPropagation(); });
+  lbClose.addEventListener('click', function(e){ e.stopPropagation(); closeLb(); });
+  lbClose.addEventListener('keydown', function(e){
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); closeLb(); }
+  });
+  document.addEventListener('keydown', function(e){
+    if (e.key === 'Escape' && lb.classList.contains('open')) closeLb();
+  });
+
+  /* copy wallet addresses */
+  Array.prototype.forEach.call(document.querySelectorAll('.wallet .copy'), function(copyBtn){
+    copyBtn.addEventListener('click', function(){
+      var wallet = copyBtn.parentNode.querySelector('code');
+      if (!wallet) return;
+      var text = wallet.textContent.trim();
+      function ok() {
+        copyBtn.textContent = 'Copied';
+        copyBtn.classList.add('ok');
+        setTimeout(function(){ copyBtn.textContent = 'Copy address'; copyBtn.classList.remove('ok'); }, 1800);
+      }
+      function fallback() {
+        try {
+          var r = document.createRange(); r.selectNodeContents(wallet);
+          var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+          if (document.execCommand('copy')) ok();
+        } catch (e) {}
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(ok, fallback);
+      } else { fallback(); }
+    });
+  });
+})();
+</script>
+<script>
+/* Side gutters on desktop: classic Windows 3D Pipes as a quiet animated background.
+   The network never resets: one old chain fades out at a time while new chains grow
+   into the freed cells, so the pipes keep intertwining for as long as the page is open. */
+(function(){
+  var MAXW = 1040, MIN_GUTTER = 56, GROW_MS = 220, GROW_STEPS = 1;
+  var FADE_MS = 900, DENSITY = 0.50, SEED = 0.22, MAX_PATH = 8;
+  var TRIM_MAX = 6, MIN_CHAIN = 2;   /* 2 cells = one visible pipe segment, never a lone dot */
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var sides = [
+    {el: document.getElementById('pipesL'), board: null},
+    {el: document.getElementById('pipesR'), board: null}
+  ];
+  if (!sides[0].el || !sides[0].el.getContext) return;
+  var active = false, timer = null, resizeTimer = null;
+  var PALETTES = [
+    ['#7fb8bb', '#2f6f73', '#173f42'],   /* teal */
+    ['#b9c783', '#5d6b30', '#2f3818'],   /* olive */
+    ['#e0c589', '#8a6a33', '#4a3617'],   /* brass */
+    ['#d9947f', '#8f3f31', '#4d2119']    /* brick */
+  ];
+  var WEIGHTS = [0.46, 0.24, 0.2, 0.1];
+  var SILVER = ['#e6e1d3', '#a8a294', '#5e594e'];
+
+  function rnd(n){ return Math.floor(Math.random() * n); }
+  function nowMs(){ return (window.performance && performance.now) ? performance.now() : Date.now(); }
+  function pickColorIndex(){
+    var r = Math.random(), a = 0, i;
+    for (i = 0; i < WEIGHTS.length; i++) { a += WEIGHTS[i]; if (r <= a) return i; }
+    return 0;
+  }
+  function key(c, r){ return c + ',' + r; }
+
+  function makeBoard(w, h){
+    if (w < 12 || h < 40) return null;
+    var t = w >= 260 ? 17 : w >= 150 ? 14 : w >= 90 ? 11 : 8;
+    var step = Math.max(14, Math.round(t * 2.45));
+    var pad = Math.round(t + 5);
+    var cols = Math.floor((w - 2 * pad) / step) + 1;
+    var rows = Math.floor((h - 2 * pad) / step) + 1;
+    if (cols < 2 || rows < 2) return null;
+    return {w: w, h: h, t: t, step: step, pad: pad, cols: cols, rows: rows,
+            occ: {}, paths: [], path: null, used: 0, cells: cols * rows,
+            seq: 0, pidSeq: 0, lastT: 0, ctx: null, flashes: []};
+  }
+  function nodeX(b, c){ return b.pad + c * b.step; }
+  function nodeY(b, r){ return b.pad + r * b.step; }
+  function addJoint(b, p, c, r, kind){
+    var i, j;
+    for (i = 0; i < p.joints.length; i++) {
+      j = p.joints[i];
+      if (j.c === c && j.r === r) return false;   /* one fitting per cell */
+    }
+    var coupling = kind === 'couple';
+    var cid = pickColorIndex();
+    p.joints.push({x: nodeX(b, c), y: nodeY(b, r), c: c, r: r, kind: kind,
+                   cid: cid, used: false, owner: p,
+                   valve: !coupling && Math.random() < 0.07});
+    return true;
+  }
+  function startPath(b){
+    var tries = 0, c, r, p, ok = false, k, nc, nr;
+    var DX = [1, -1, 0, 0], DY = [0, 0, 1, -1];
+    do {
+      c = rnd(b.cols); r = rnd(b.rows); tries++;
+      ok = !b.occ[key(c, r)];
+      if (ok) {
+        ok = false;
+        for (k = 0; k < 4; k++) {
+          nc = c + DX[k]; nr = r + DY[k];
+          if (nc >= 0 && nc < b.cols && nr >= 0 && nr < b.rows && !b.occ[key(nc, nr)]) { ok = true; break; }
+        }
+      }
+    } while (!ok && tries < 160);
+    if (!ok) return false;
+    p = {cells: [], segs: [], joints: [], alpha: 1, dying: false, c: c, r: r, dir: -1, len: 0};
+    b.occ[key(c, r)] = p; b.used++; p.cells.push(key(c, r));
+    b.paths.push(p); b.path = p;
+    addJoint(b, p, c, r, 'start');
+    return true;
+  }
+  function shuffle(a){
+    var i, j, t;
+    for (i = a.length - 1; i > 0; i--) { j = rnd(i + 1); t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+  function stepPath(b){
+    var p = b.path, DX = [1, -1, 0, 0], DY = [0, 0, 1, -1];
+    var i, d, nc, nr, cand = [], moved = false;
+    if (!p) return false;
+    if (p.dir >= 0 && Math.random() < 0.66) cand.push(p.dir);
+    var order = shuffle([0, 1, 2, 3]);
+    for (i = 0; i < 4; i++) {
+      d = order[i];
+      if (p.dir >= 0 && d === (p.dir ^ 1)) continue;
+      if (cand.indexOf(d) < 0) cand.push(d);
+    }
+    for (i = 0; i < cand.length; i++) {
+      d = cand[i];
+      nc = p.c + DX[d]; nr = p.r + DY[d];
+      if (nc < 0 || nc >= b.cols || nr < 0 || nr >= b.rows) continue;
+      if (b.occ[key(nc, nr)]) continue;
+      b.occ[key(nc, nr)] = p; b.used++;
+      p.cells.push(key(nc, nr));
+      p.segs.push({x1: nodeX(b, p.c), y1: nodeY(b, p.r),
+                   x2: nodeX(b, nc), y2: nodeY(b, nr)});
+      if (p.dir >= 0 && d !== p.dir) addJoint(b, p, nc, nr, 'elbow');
+      else if (p.len > 0 && (p.len % 3) === 0) addJoint(b, p, nc, nr, 'couple');
+      p.len++; p.c = nc; p.r = nr; p.dir = d;
+      moved = true;
+      if (p.len >= MAX_PATH) { addJoint(b, p, nc, nr, 'end'); b.path = null; }
+      break;
+    }
+    if (moved) return true;
+    if (p.cells.length < 2) { removePath(b, p); return false; }
+    addJoint(b, p, p.c, p.r, 'end');
+    b.path = null;
+    return false;
+  }
+  function releaseCells(b, p){
+    var k;
+    for (k = 0; k < p.cells.length; k++) {
+      if (b.occ[p.cells[k]] === p) { delete b.occ[p.cells[k]]; b.used--; }
+    }
+    if (b.used < 0) b.used = 0;
+  }
+  function removePath(b, p){
+    releaseCells(b, p);
+    var idx = b.paths.indexOf(p);
+    if (idx >= 0) b.paths.splice(idx, 1);
+    if (b.path === p) b.path = null;
+  }
+  function hasDying(b){
+    for (var i = 0; i < b.paths.length; i++) if (b.paths[i].dying) return true;
+    return false;
+  }
+  function pickVictim(b){
+    var i, p;
+    for (i = 0; i < b.paths.length; i++) {
+      p = b.paths[i];
+      if (!p.dying && p !== b.path) return p;
+    }
+    for (i = 0; i < b.paths.length; i++) {
+      p = b.paths[i];
+      if (!p.dying) return p;
+    }
+    return null;
+  }
+  function startFade(b){
+    if (hasDying(b)) return false;
+    var v = pickVictim(b);
+    if (!v) return false;
+    v.dying = true;
+    if (b.path === v) b.path = null;
+    /* free the cells right away: growth and matches keep going while the chain fades out
+       as a ghost, instead of freezing the gutters for the whole fade */
+    releaseCells(b, v);
+    return true;
+  }
+  function fadePaths(b, dt){
+    var i, p;
+    for (i = b.paths.length - 1; i >= 0; i--) {
+      p = b.paths[i];
+      if (!p.dying) continue;
+      p.alpha -= dt / FADE_MS;
+      if (p.alpha <= 0) removePath(b, p);
+    }
+  }
+  /* growth stops at the target occupancy: the gutters stay sparse, the network
+     never creeps up to a wall of pipes */
+  function growTo(b, target, maxSteps){
+    var n = 0, guard = 0;
+    while (n < maxSteps && guard < maxSteps * 6) {
+      guard++;
+      if (!b.path) {
+        if (b.used >= target) break;
+        if (!startPath(b)) break;
+        if (stepPath(b)) n++;          /* a fresh chain takes its first segment at once */
+        continue;
+      }
+      if (b.used >= target) break;
+      if (stepPath(b)) n++;
+    }
+  }
+  /* Match mechanic: adjacent fittings of the same colour (4-neighbour, any connected
+     group of 2+) fire. Their fittings turn silver and every chain touched by the group is
+     cut right at the matched fitting: the fitting plus the side of the chain up to the
+     nearest end is removed (at least min(6, 1 + group size) cells when the chain has room,
+     never leaving fewer than MIN_CHAIN=2 cells; the longer piece stays as the chain).
+     Cutting the growing end of the active chain also stops that chain. Keep at least 2
+     cells so a chain never becomes a lone dot. */
+  function cutAtMatch(b, p, cells, n){
+    var i, jt, ck, idx, d, best = -1, bestDist = 1e9, len = p.cells.length;
+    var maxRemove = len - MIN_CHAIN, k = Math.min(n, maxRemove), r, headCut = false, q;
+    var removed = {};
+    if (k <= 0) return 0;
+    for (i = 0; i < p.joints.length; i++) {
+      jt = p.joints[i];
+      ck = key(jt.c, jt.r);
+      if (!cells[ck]) continue;
+      idx = p.cells.indexOf(ck);
+      if (idx < 0) continue;
+      d = Math.min(idx, len - 1 - idx);
+      if (d < bestDist) { bestDist = d; best = idx; }
+    }
+    if (best >= 0 && bestDist + 1 <= maxRemove) {
+      if (best <= len - 1 - best) {          /* cut from the start end through the fitting */
+        r = Math.min(maxRemove, Math.max(best + 1, k));
+        headCut = false;
+      } else {                               /* cut from the growing end through the fitting */
+        r = Math.min(maxRemove, Math.max(len - best, k));
+        headCut = true;
+      }
+    } else {
+      /* too short to cut through the fitting and keep MIN_CHAIN cells: trim k from the
+         end nearest to the matched fitting; the fitting itself stays and just silvers */
+      r = k;
+      headCut = best >= 0 && best > len - 1 - best;
+    }
+    if (r <= 0) return 0;
+    if (headCut) {
+      for (q = len - r; q < len; q++) removed[p.cells[q]] = 1;
+      p.cells.splice(len - r, r);
+      if (p.segs.length) p.segs.splice(Math.max(0, p.segs.length - r), r);
+    } else {
+      for (q = 0; q < r; q++) removed[p.cells[q]] = 1;
+      p.cells.splice(0, r);
+      if (p.segs.length) p.segs.splice(0, Math.min(r, p.segs.length));
+    }
+    for (ck in removed) if (removed.hasOwnProperty(ck)) {
+      if (b.occ[ck] === p) { delete b.occ[ck]; b.used--; }
+    }
+    if (p.joints.length) {
+      p.joints = p.joints.filter(function(o){ return !removed[key(o.c, o.r)]; });
+    }
+    p.len = p.cells.length - 1;
+    if (p.cells.length) {
+      var cp = p.cells[headCut ? p.cells.length - 1 : 0].split(',');
+      var cc = parseInt(cp[0], 10), cr = parseInt(cp[1], 10);
+      addJoint(b, p, cc, cr, 'couple');
+      if (headCut) {
+        p.c = cc; p.r = cr;
+        if (p.cells.length >= 2) {
+          var pp = p.cells[p.cells.length - 2].split(',');
+          var dc = cc - parseInt(pp[0], 10), dr = cr - parseInt(pp[1], 10);
+          p.dir = dc === 1 ? 0 : dc === -1 ? 1 : dr === 1 ? 2 : 3;
+        } else p.dir = -1;
+        if (p === b.path) b.path = null;   /* the growing tip was cut off */
+      }
+    }
+    if (b.used < 0) b.used = 0;
+    return r;
+  }
+  function resolveMatches(b){
+    var active = [], i, j, p;
+    for (i = 0; i < b.paths.length; i++) {
+      p = b.paths[i];
+      if (p.dying) continue;            /* fading ghosts no longer take part in matches */
+      for (j = 0; j < p.joints.length; j++) {
+        var jt = p.joints[j];
+        if (jt.cid >= 0 && !jt.used) active.push(jt);
+      }
+    }
+    if (active.length < 2) return 0;
+    var byKey = {}, seen = {}, affected = {}, groups = 0;
+    for (i = 0; i < active.length; i++) byKey[key(active[i].c, active[i].r)] = active[i];
+    var DX = [1, -1, 0, 0], DY = [0, 0, 1, -1];
+    for (i = 0; i < active.length; i++) {
+      var start = active[i], sk = key(start.c, start.r);
+      if (seen[sk]) continue;
+      var group = [], stack = [start];
+      seen[sk] = 1;
+      while (stack.length) {
+        var cur = stack.pop();
+        group.push(cur);
+        for (j = 0; j < 4; j++) {
+          var nk = key(cur.c + DX[j], cur.r + DY[j]);
+          var nb = byKey[nk];
+          if (nb && !seen[nk] && nb.cid === cur.cid) { seen[nk] = 1; stack.push(nb); }
+        }
+      }
+      if (group.length < 2) continue;
+      groups++;
+      if (!reduce) {
+        var fxm = 0, fym = 0;
+        for (j = 0; j < group.length; j++) { fxm += group[j].x; fym += group[j].y; }
+        b.flashes.push({x: fxm / group.length, y: fym / group.length,
+                        size: group.length, t0: nowMs()});
+      }
+      var trim = Math.min(TRIM_MAX, 1 + group.length);
+      for (j = 0; j < group.length; j++) {
+        group[j].used = true;
+        var op = group[j].owner;
+        if (!affected[op._pid]) {
+          op._pid = ++b.pidSeq;
+          affected[op._pid] = {p: op, trim: trim, cells: {}};
+        } else if (affected[op._pid].trim < trim) {
+          affected[op._pid].trim = trim;
+        }
+        affected[op._pid].cells[key(group[j].c, group[j].r)] = 1;
+      }
+    }
+    for (var id in affected) {
+      if (affected.hasOwnProperty(id)) cutAtMatch(b, affected[id].p, affected[id].cells, affected[id].trim);
+    }
+    return groups;
+  }
+  function strokeLine(ctx, x1, y1, x2, y2, w, color, ox, oy){
+    ctx.beginPath();
+    ctx.moveTo(x1 + (ox || 0), y1 + (oy || 0));
+    ctx.lineTo(x2 + (ox || 0), y2 + (oy || 0));
+    ctx.lineWidth = w; ctx.strokeStyle = color; ctx.stroke();
+  }
+  function drawPipe(ctx, s, t){
+    var dx = s.x2 - s.x1, dy = s.y2 - s.y1, len = Math.sqrt(dx * dx + dy * dy) || 1;
+    var px = -dy / len, py = dx / len;
+    var sign = (px * -1 + py * -1) >= 0 ? 1 : -1;
+    var off = t * 0.21 * sign;
+    strokeLine(ctx, s.x1, s.y1, s.x2, s.y2, t + 3.4, '#4b463c', 0, 0);
+    strokeLine(ctx, s.x1, s.y1, s.x2, s.y2, t, '#c7c2b2', 0, 0);
+    strokeLine(ctx, s.x1, s.y1, s.x2, s.y2, t * 0.3, '#7c7668', px * -off * 1.15, py * -off * 1.15);
+    strokeLine(ctx, s.x1, s.y1, s.x2, s.y2, t * 0.3, 'rgba(255,253,244,.82)', px * off, py * off);
+  }
+  function drawJoint(ctx, j, t){
+    var r = j.kind === 'couple' ? t * 0.56 : t * 0.78;
+    var pal = (j.cid < 0 || j.used) ? SILVER : PALETTES[j.cid];
+    ctx.beginPath(); ctx.arc(j.x + 2, j.y + 3, r + 2, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(35,30,20,.18)'; ctx.fill();
+    ctx.beginPath(); ctx.arc(j.x, j.y, r + 2.3, 0, Math.PI * 2);
+    ctx.fillStyle = '#3d382f'; ctx.fill();
+    var g = ctx.createRadialGradient(j.x - r * 0.35, j.y - r * 0.4, r * 0.12, j.x, j.y, r * 1.12);
+    g.addColorStop(0, pal[0]); g.addColorStop(0.5, pal[1]); g.addColorStop(1, pal[2]);
+    ctx.beginPath(); ctx.arc(j.x, j.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = g; ctx.fill();
+    ctx.beginPath(); ctx.arc(j.x, j.y, r * 0.6, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255,255,255,.24)';
+    ctx.lineWidth = Math.max(1, t * 0.09); ctx.stroke();
+    if (j.valve && !j.used) {
+      var vr = r * 1.08, vw = Math.max(1.6, t * 0.2);
+      ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.arc(j.x, j.y, vr + 1.6, 0, Math.PI * 2);
+      ctx.strokeStyle = '#3d1f18'; ctx.lineWidth = vw + 2.4; ctx.stroke();
+      ctx.beginPath(); ctx.arc(j.x, j.y, vr, 0, Math.PI * 2);
+      ctx.strokeStyle = '#a8402f'; ctx.lineWidth = vw; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(j.x - vr, j.y); ctx.lineTo(j.x + vr, j.y);
+      ctx.moveTo(j.x, j.y - vr); ctx.lineTo(j.x, j.y + vr);
+      ctx.strokeStyle = '#c65f4a'; ctx.lineWidth = Math.max(1.5, vw * 0.72); ctx.stroke();
+      ctx.beginPath(); ctx.arc(j.x, j.y, vw * 0.62, 0, Math.PI * 2);
+      ctx.fillStyle = '#3d1f18'; ctx.fill();
+    }
+  }
+  function makeSprite(wCss, hCss, dpr, drawFn){
+    var c = document.createElement('canvas');
+    c.width = Math.max(1, Math.ceil(wCss * dpr));
+    c.height = Math.max(1, Math.ceil(hCss * dpr));
+    var x = c.getContext('2d');
+    x.setTransform(dpr, 0, 0, dpr, 0, 0);
+    x.lineCap = 'round';
+    drawFn(x);
+    return c;
+  }
+  /* Pre-rendered tiles: a tick then costs only drawImage calls (no per-frame gradients or
+     dozens of strokes/arcs), so the gutters stay light however fragmented the network gets. */
+  function buildSprites(b, dpr){
+    var t = b.t, D = b.step, m = Math.ceil(t * 0.5 + 9);
+    var hw = D + 2 * m, hh = 2 * m;
+    function pipeSprite(horiz){
+      var wCss = horiz ? hw : hh, hCss = horiz ? hh : hw;
+      return makeSprite(wCss, hCss, dpr, function(ctx){
+        var x1 = m, y1 = m, x2 = horiz ? m + D : m, y2 = horiz ? m : m + D;
+        strokeLine(ctx, x1, y1, x2, y2, t + 3.4, 'rgba(35,30,20,.13)', 2.5, 3.2);
+        drawPipe(ctx, {x1: x1, y1: y1, x2: x2, y2: y2}, t);
+      });
+    }
+    var jm = Math.ceil(t * 1.05 + 6);
+    return {t: t, dpr: dpr, m: m, hw: hw, hh: hh, h: pipeSprite(true), v: pipeSprite(false),
+            jm: jm, jsize: jm * 2, joints: {}};
+  }
+  function jointSprite(spr, j){
+    var silver = j.used || j.cid < 0;
+    var pk = (j.kind === 'couple' ? 'c' : 'b') + (silver ? 's' : String(j.cid)) +
+             (j.valve && !silver && j.kind !== 'couple' ? 'v' : '-');
+    var s = spr.joints[pk];
+    if (!s) {
+      s = spr.joints[pk] = makeSprite(spr.jsize, spr.jsize, spr.dpr, function(ctx){
+        drawJoint(ctx, {x: spr.jm, y: spr.jm, kind: j.kind,
+                        cid: silver ? -1 : j.cid, used: false,
+                        valve: !silver && j.valve && j.kind !== 'couple'}, spr.t);
+      });
+    }
+    return s;
+  }
+  function drawBoard(b){
+    if (!b || !b.ctx || !b.sprites) return;
+    var ctx = b.ctx, spr = b.sprites, i, j, p, s, jt;
+    ctx.clearRect(0, 0, b.w, b.h);
+    for (i = 0; i < b.paths.length; i++) {
+      p = b.paths[i];
+      ctx.globalAlpha = Math.max(0, Math.min(1, p.alpha));
+      for (j = 0; j < p.segs.length; j++) {
+        s = p.segs[j];
+        if (s.y1 === s.y2)
+          ctx.drawImage(spr.h, Math.min(s.x1, s.x2) - spr.m, s.y1 - spr.m, spr.hw, spr.hh);
+        else
+          ctx.drawImage(spr.v, s.x1 - spr.m, Math.min(s.y1, s.y2) - spr.m, spr.hh, spr.hw);
+      }
+      for (j = 0; j < p.joints.length; j++) {
+        jt = p.joints[j];
+        ctx.drawImage(jointSprite(spr, jt), jt.x - spr.jm, jt.y - spr.jm, spr.jsize, spr.jsize);
+      }
+    }
+    var now = nowMs();
+    for (i = b.flashes.length - 1; i >= 0; i--) {
+      var fl = b.flashes[i], age = now - fl.t0, life = 720;
+      if (age < 0 || age >= life) { b.flashes.splice(i, 1); continue; }
+      var q = age / life;
+      var fr = b.t * (0.55 + q * (1.1 + 0.25 * Math.min(3, fl.size)));
+      ctx.globalAlpha = (1 - q) * 0.55;
+      ctx.beginPath(); ctx.arc(fl.x, fl.y, fr, 0, Math.PI * 2);
+      ctx.strokeStyle = '#3d382f'; ctx.lineWidth = Math.max(2.4, b.t * 0.36 * (1 - q * 0.5)); ctx.stroke();
+      ctx.globalAlpha = (1 - q) * 0.95;
+      ctx.beginPath(); ctx.arc(fl.x, fl.y, fr, 0, Math.PI * 2);
+      ctx.strokeStyle = '#fff6d5'; ctx.lineWidth = Math.max(1.2, b.t * 0.2 * (1 - q * 0.5)); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+  function setup(){
+    var cw = document.documentElement.clientWidth || window.innerWidth;
+    var ch = window.innerHeight || document.documentElement.clientHeight;
+    var gutter = Math.floor((cw - MAXW) / 2);
+    if (gutter < MIN_GUTTER || ch < 120) {
+      active = false;
+      if (timer) { clearTimeout(timer); timer = null; }
+      for (var k = 0; k < sides.length; k++) sides[k].el.style.display = 'none';
+      return;
+    }
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    active = true;
+    for (var s = 0; s < sides.length; s++) {
+      var side = sides[s], el = side.el;
+      el.style.display = 'block';
+      el.style.width = gutter + 'px';
+      el.style.height = ch + 'px';
+      el.width = Math.round(gutter * dpr);
+      el.height = Math.round(ch * dpr);
+      var ctx = el.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      var board = makeBoard(gutter, ch);
+      if (board) {
+        board.ctx = ctx;
+        board.sprites = buildSprites(board, dpr);
+        growTo(board, Math.max(2, Math.floor(board.cells * SEED)), 200);
+        resolveMatches(board);
+        board.lastT = nowMs();
+        drawBoard(board);
+      }
+      side.board = board;
+    }
+    if (reduce) return;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(tick, GROW_MS);
+  }
+  function tick(){
+    timer = null;
+    if (!active) return;
+    var now = nowMs();
+    for (var s = 0; s < sides.length; s++) {
+      var b = sides[s].board;
+      if (!b) continue;
+      var dt = now - (b.lastT || now - GROW_MS);
+      b.lastT = now;
+      if (dt < 0 || dt > 600) dt = GROW_MS;
+      if (document.hidden) continue;
+      fadePaths(b, dt);
+      var target = Math.max(2, Math.floor(b.cells * DENSITY));
+      if (b.used >= target) startFade(b);
+      if (b.used < target) growTo(b, target, GROW_STEPS);
+      resolveMatches(b);
+      drawBoard(b);
+    }
+    timer = setTimeout(tick, GROW_MS);
+  }
+  window.addEventListener('resize', function(){
+    if (resizeTimer) clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(setup, 140);
+  });
+  setup();
+})();
+</script>
+</body>
+</html>
