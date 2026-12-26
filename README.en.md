@@ -76,9 +76,11 @@ No installation: unpack into any folder and run `noconnect.exe` (settings and da
    to the built-in hub automatically (the “Connect via hub” checkbox returns to a direct node).
 3. BLE: `useble=1`, `bledev=MeshCore-XXXX`, `blepin=123456` — see [`docs/BLE.md`](docs/BLE.md).
 
-A node serves **one TCP client at a time** (a new connection replaces the old one). For reliable room
-work USB/COM is recommended (`usecom=1`, `com=COM8`): on some firmware builds the TCP server stops
-accepting connections after a session drop.
+- **One TCP client per node.** A new TCP connection replaces the old one: a phone and a PC will not
+  hold Wi-Fi links to the same node at once.
+- **Rooms over USB/COM** (`usecom=1`, `com=COM8`): on some firmware builds the TCP server stops
+  accepting connections after a session drop until the node is rebooted. This is a firmware bug, not
+  the single-client limit.
 
 ## Documentation
 
