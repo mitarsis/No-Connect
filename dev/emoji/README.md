@@ -1,45 +1,34 @@
 # Colour emoji atlas
 
-`noconnect-emoji.bin` is embedded into `noconnect.exe` (RCDATA id 1001),
-`noconnect-emoji-cats.bin` as id 1003 and `noconnect-emoji-names.bin` as id 1004; the client
-stays a single exe and needs no sidecar files.
+The generated files are committed and embedded into `noconnect.exe`: `noconnect-emoji.bin`
+(RCDATA 1001), `noconnect-emoji-cats.bin` (1003), `noconnect-emoji-names.bin` (1004) — the client
+stays one exe with no sidecar files.
 
-- Source graphics: Twemoji 15.1.0, https://github.com/jdecked/twemoji
-- Categories: Unicode emoji-test.txt 15.1, https://unicode.org/Public/emoji/15.1/emoji-test.txt
-- Names: emoji-test.txt (English) and CLDR annotations ru / annotationsDerived ru,
-  https://github.com/unicode-org/cldr-json
-- Licence: CC-BY 4.0 (see `THIRD-PARTY.md`)
-- Coverage: every emoji sequence in the Twemoji release (3,838), 16×16 tiles in one PNG
-  sprite sheet, 64 columns. The PNG is 8-bit indexed with a 256-entry palette + tRNS
-  alpha table (quantised in premultiplied RGBA space by `pack_indexed()`): ~0.4 MB
-  instead of 2.3 MB for a plain RGBA sheet, visually the same at 16–24 px.
-- Format v2: `MCEA`, u16 version 2, u16 count, u16 columns, u16 tile size; per entry
-  `u16 ncp`, `u32 codepoints[ncp]` (U+FE0F stripped), `u32 tile`; then `u32 png size`
-  and the PNG bytes.
-- Categories v1: `MCEC`, u16 version 1, u16 count, then one byte per atlas entry in the
-  same order: 0 Smileys & Emotion, 1 People & Body (and Component), 2 Animals & Nature,
-  3 Food & Drink, 4 Travel & Places, 5 Activities, 6 Objects, 7 Symbols, 8 Flags. The
-  client builds one item list per category for the palette tabs; a bare regional
-  indicator (1F1E6..1F1FF alone) is skipped there so the Flags tab holds real flags.
-- Names v1: `MCEN`, u16 version 1, u16 count, then per entry `u16 ru_len` + UTF-8,
-  `u16 en_len` + UTF-8. Missing names fall back to the codepoint in the palette status
-  line.
-- At runtime GDI+ decodes the sheet once, the client converts it to a premultiplied
-  32bpp DIB and blits each tile with `AlphaBlend`; larger text sizes fall back to GDI+.
-  Matching ignores U+FE0F on both sides and takes the longest sequence, so a ZWJ family
-  or a skin-tone variant is one glyph.
+- Source: Twemoji 15.1.0 (https://github.com/jdecked/twemoji), CC-BY 4.0 (`THIRD-PARTY.md`);
+  categories from Unicode `emoji-test.txt` 15.1; names from `emoji-test.txt` (EN) and CLDR
+  annotations ru / annotationsDerived ru.
+- Coverage: all 3,838 Twemoji sequences, 16×16 tiles in one 64-column PNG (1024×960). The PNG is
+  8-bit indexed (256-colour palette + tRNS alpha), quantised in premultiplied RGBA space by
+  `pack_indexed()`: ~0.4 MB instead of 2.3 MB for a plain RGBA sheet, visually the same at 16–24 px.
+- Formats: atlas `MCEA` v2 — u16 version 2, count, columns, tile; per entry `u16 ncp`,
+  `u32 codepoints[ncp]` (U+FE0F stripped), `u32 tile`; then `u32 png size` + PNG bytes. Categories
+  `MCEC` v1 — one byte per entry (0 Smileys & Emotion, 1 People & Body/Component, 2 Animals & Nature,
+  3 Food & Drink, 4 Travel & Places, 5 Activities, 6 Objects, 7 Symbols, 8 Flags; bare regional
+  indicators are skipped in the palette). Names `MCEN` v1 — per entry `u16 ru_len` + UTF-8,
+  `u16 en_len` + UTF-8.
+- Runtime: GDI+ decodes the sheet once; the client converts it to a premultiplied 32bpp DIB and
+  blits tiles with `AlphaBlend` (larger text sizes fall back to GDI+). Matching ignores U+FE0F on
+  both sides and takes the longest sequence, so a ZWJ family or skin-tone variant is one glyph.
+  Missing emoji fall back to the GDI+ font (Segoe UI Emoji when present), then to the client's
+  neutral face.
 
-Regenerate (optional; the generated files are committed):
+Regenerate (optional):
 
-```
+```bat
 python -m pip install pillow numpy
 python dev/emoji/build_atlas.py
 ```
 
-The script downloads the Twemoji release tarball and emoji-test.txt into the temp folder
-(cached), packs every `assets/72x72/*.png` at 16×16 and rewrites both `noconnect-emoji.bin`
-and `noconnect-emoji-cats.bin`. If your Python cannot verify the CDN certificate (a
-corporate proxy), it retries without verification.
-
-Emoji that are not in the atlas are not lost: the client falls back to the GDI+ font
-(Segoe UI Emoji when the system has it), then to its own neutral face.
+The script downloads Twemoji, `emoji-test.txt` and CLDR into the temp cache (retrying without
+certificate verification if the proxy breaks it), packs every `assets/72x72/*.png` at 16×16 and
+rewrites all three `.bin` files.
