@@ -84,7 +84,7 @@ accepting connections after a session drop.
 
 - [`docs/USAGE.md`](docs/USAGE.md) — UI, settings, hotkeys, data files.
 - [`docs/ROOM.md`](docs/ROOM.md) — rooms: login, owner panel, permissions, CLI.
-- [`docs/NODE.md`](docs/NODE.md) — repeaters: card, actions, settings, radio, CLI.
+- [`docs/REPEATER.md`](docs/REPEATER.md) — repeaters: card, actions, settings, radio, CLI.
 - [`docs/BLE.md`](docs/BLE.md) — Bluetooth LE: requirements, setup, helper.
 - [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) — build and checks.
 - [`THIRD-PARTY.md`](THIRD-PARTY.md) — Twemoji licence.

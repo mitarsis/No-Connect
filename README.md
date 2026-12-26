@@ -23,7 +23,7 @@
   <img alt="Лицензия MIT" src="https://img.shields.io/badge/license-MIT-green">
 </p>
 
-**No Connect** — клиент сети MeshCore на C под Win32. Один `noconnect.exe` без установщика,
+**No Connect** — клиент сети MeshCore на чистом C под Win32. Один `noconnect.exe` без установщика,
 Electron, Qt и внешних runtime; статический CRT. Работает на **Windows 7 SP1 и новее (x86/x64)** по
 Wi-Fi (TCP) и USB/COM; Bluetooth LE — только на Windows 10/11 через помощник `noconnect-ble.exe`.
 
@@ -84,7 +84,7 @@ Wi-Fi (TCP) и USB/COM; Bluetooth LE — только на Windows 10/11 чер�
 
 - [`docs/USAGE.md`](docs/USAGE.md) — интерфейс, настройки, горячие клавиши, файлы данных.
 - [`docs/ROOM.md`](docs/ROOM.md) — комнаты: вход, панель владельца, права, CLI.
-- [`docs/NODE.md`](docs/NODE.md) — репитеры: карточка, действия, настройки, радио, CLI.
+- [`docs/REPEATER.md`](docs/REPEATER.md) — репитеры: карточка, действия, настройки, радио, CLI.
 - [`docs/BLE.md`](docs/BLE.md) — Bluetooth LE: требования, подключение, помощник.
 - [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) — сборка и проверки.
 - [`THIRD-PARTY.md`](THIRD-PARTY.md) — лицензия Twemoji.
