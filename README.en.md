@@ -95,8 +95,7 @@ No installation: unpack into any folder and run `noconnect.exe` (settings and da
 - **One TCP client per node.** A new TCP connection replaces the old one: a phone and a PC will not
   hold Wi-Fi links to the same node at once.
 - **For rooms, connect the companion node over USB/COM** (`usecom=1`, `com=COM8`): on some companion
-  firmware builds the TCP server stops accepting connections after a session drop until reboot. This
-  is a firmware bug, unrelated to the single-client limit.
+  firmware builds the TCP server stops accepting connections after a session drop until reboot.
 
 ## Documentation
 
