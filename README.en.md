@@ -34,11 +34,11 @@ A computer has no LoRa radio, so the client never transmits on its own. It conne
 **companion node** — a MeshCore board running companion firmware — over USB/COM, Wi-Fi (TCP) or
 Bluetooth LE. That node is your gateway to the air.
 
-Everything else goes through its radio: **channels and direct messages**, **rooms**, **repeaters**,
-sensors and other nodes are separate boards in the MeshCore network. A room is not plugged into the
-PC: you log into it over the air through the companion node's radio. Repeaters and rooms are managed
-remotely with commands over the air (some room operations need the USB console of the room board
-itself).
+Everything else goes through its radio: **channels and direct messages** are sent into the mesh
+through the companion node, while **rooms**, **repeaters**, sensors and other companion nodes are
+separate boards in the MeshCore network. A room is not plugged into the PC: you log into it over the
+air through the companion node's radio. Repeaters and rooms are managed remotely with commands over
+the air (some room operations need the USB console of the room board itself).
 
 ```text
 computer ── USB/COM · TCP · BLE ── companion node ── radio ── repeaters, rooms, other nodes
