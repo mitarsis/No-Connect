@@ -61,6 +61,7 @@ python dev\harness\run_post.py            :: постинг из reader-пото
 python dev\harness\tr_audit.py            :: у каждой tr()-строки есть перевод
 python dev\harness\lang_check.py          :: английский интерфейс и меню
 python dev\harness\compat_probe.py        :: совместимость прошивок, возможности, мусорные кадры
+python dev\harness\fw_checklist.py --port COM6 --reset --burst :: чек-лист реальной прошивки по COM (клиент закрыт)
 python dev\harness\channel_budget_probe.py :: бюджет кадра канала и разрез UTF-8/эмодзи
 python dev\harness\settings_ux_probe.py   :: сценарии настроек
 python dev\harness\first_run_probe.py     :: первый запуск

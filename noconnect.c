@@ -13,7 +13,7 @@
  * Source is ASCII-only: every Russian label is written as \u escapes.
  */
 
-#define MC_APP_VERSION    "0.1.8-alpha"
+#define MC_APP_VERSION    "0.1.9-alpha"
 /* the commit this binary came from: build-gui-msvc.bat passes /DAPP_BUILD=... */
 #ifndef APP_BUILD
 #define APP_BUILD         "dev"
@@ -173,7 +173,7 @@ void WINAPI SHChangeNotify(LONG wEventId, UINT uFlags, const void *dwItem1, cons
 #define PKT_CONTACT_DELETED   0x8F
 #define PKT_CONTACTS_FULL     0x90
 #define PKT_TUNING_PARAMS     0x17
-#define PKT_CUSTOM_VARS       0x21   /* name\0:value\0 pairs, comma separated */
+#define PKT_CUSTOM_VARS       0x15   /* upstream RESP_CODE_CUSTOM_VARS = 21 (0x15), not 0x21 */
 #define PKT_BINARY_RESPONSE   0x8C   /* [0x8C][0][tag u32][body] */
 #define CMD_ADD_UPDATE_CONTACT 0x09   /* add or update a contact by key (QR link) */
 #define CMD_GET_CONTACT_BY_KEY 0x1E
@@ -2227,7 +2227,7 @@ static int request_contacts(int incremental);
 #define CMD_SET_DEVICE_TIME 0x06
 #define CMD_SET_OTHER_PARAMS 0x26
 #define CMD_SET_DEVICE_PIN 0x25      /* [0x25][pin u32 LE], 0 = off */
-#define CMD_GET_CUSTOM_VARS 0x28     /* [0x28] -> [0x21][name\0:value\0,...] */
+#define CMD_GET_CUSTOM_VARS 0x28     /* [0x28] -> [0x15] name\0:value,comma,... */
 #define CMD_SET_CUSTOM_VAR 0x29      /* [0x29]"name:value"[0] */
 #define CMD_SEND_BINARY_REQ 0x32     /* [0x32][pubkey 32][req data] */
 #define CMD_FACTORY_RESET 0x33       /* [0x33]"reset" */
@@ -16035,6 +16035,11 @@ static void query_channels(void)
         c[0] = CMD_GET_CHANNEL;
         c[1] = (unsigned char)i;
         send_frame(c, 2);
+        /* A 40-frame burst (200 bytes on the wire) overflows the serial RX of
+           ommesh-fw D356: only 31 replies came back and the node stopped answering
+           heartbeats until a hardware reset. 8-frame groups with a short pause pass
+           on both the old ZephCore build and ommesh-fw (measured 26.12.2026). */
+        if ((i & 7) == 7 && i + 1 < total) Sleep(10);
     }
     log_msg("chan: asked for %d channels", total);
 }
@@ -19388,7 +19393,7 @@ static void room_status_apply(int ci, const unsigned char *p, int n)
    All of these talk to the companion over the local link (USB/TCP), nothing goes on the air.
    The wire formats are the firmware's, taken from MyMesh::handleCmdFrame:
      PIN            [0x25][u32 LE]        0 disables, otherwise 100000..999999
-     custom vars    [0x28]                -> [0x21] name\0:value\0,comma,name\0:value\0
+     custom vars    [0x28]                -> [0x15] name\0:value,comma,name\0:value
      set one        [0x29]"name:value"[0]  -> [0x00] or [0x01][err]
      binary request [0x32][pubkey 32][req]  -> [0x06][flood][tag][timeout], then [0x8C]
      factory reset  [0x33]"reset"           -> the node wipes and reboots
@@ -19563,10 +19568,12 @@ static DWORD g_vars_tick;              /* when the variables were asked for */
 
 static void custom_vars_show(const unsigned char *p, int n)
 {
-    /* [0x21] name\0:value\0,comma,name\0:value\0 ... up to the end of the frame.
-       This runs on the READER thread: a MessageBox here blocked the protocol reader, and
-       an unsolicited 0x21 (garbage on the wire) opened one out of nowhere (measured with
-       fuzz_parser). Log always; show the box on the UI thread, and only when we asked. */
+    /* [0x15] name\0:value,comma,name\0:value ... up to the end of the frame (upstream
+       RESP_CODE_CUSTOM_VARS = 21 = 0x15; ommesh-fw D356 sends plain "name:value" with
+       no NULs, both are accepted). This runs on the READER thread: a MessageBox here
+       blocked the protocol reader, and an unsolicited frame opened one out of nowhere
+       (measured with fuzz_parser). Log always; show the box on the UI thread, and only
+       when we asked. */
     char buf[200];
     int i = 1, o = 0, asked = (g_vars_tick != 0);
     WCHAR wide[400];
@@ -19576,8 +19583,16 @@ static void custom_vars_show(const unsigned char *p, int n)
         log_msg("compat: 0x28 custom variables supported again");
     }
     if (n <= 1) { log_msg("vars: empty answer"); return; }
-    for (; i < n && o < (int)sizeof(buf) - 1; i++)
-        buf[o++] = (p[i] == 0) ? ' ' : (char)p[i];
+    for (; i < n && o < (int)sizeof(buf) - 1; i++) {
+        if (p[i] == 0) {
+            /* upstream layout name\0:value: drop the NUL right before the colon */
+            if (i + 1 < n && p[i + 1] == ':') continue;
+            buf[o++] = ' ';
+        } else {
+            buf[o++] = (char)p[i];
+        }
+    }
+    while (o > 0 && buf[o - 1] == ' ') o--;
     buf[o] = 0;
     log_msg("vars: %s", buf);
     if (!asked) { log_msg("vars: unsolicited answer ignored"); return; }

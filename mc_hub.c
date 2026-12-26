@@ -35,6 +35,10 @@
 #define NODE_DEAD_MS     15000  /* silent this long = zombie session, reopen it */
 #define STATS_MS         60000
 #define HUB_STATS_MS     10000
+#define HANDSHAKE_RETRY_MS 1000  /* repeat APP_START while waiting for SELF_INFO */
+#define HANDSHAKE_DEAD_MS  5000  /* give up on this connection after that */
+#define HANDSHAKE_BOOT_MS  9000  /* after a reset pulse: a board needs several seconds to boot */
+#define COM_FRAME_GAP_MS   4     /* serial frames closer than this get a short pause */
 
 /* why a node is down: sent in the PKT_HUB_STAT tail so the client can say what happened
    instead of a bare "offline". 0 = up / unknown. */
@@ -163,11 +167,15 @@ typedef struct {
     DWORD   t_retry;        /* next connect attempt / connect deadline */
     DWORD   t_warn;         /* last "cannot reach it" line, one a minute */
     DWORD   down_t;         /* when this node was last seen going down (0 = never up) */
-    DWORD   t_hs;           /* SELF_INFO deadline after a connect */
+    DWORD   t_hs;           /* next APP_START retry (while hs_ok == 0) */
+    DWORD   t_hs_dead;      /* deadline for the handshake of this connection */
     DWORD   t_rx;           /* last bytes from this node, for a stuck half frame */
     DWORD   t_hb;           /* next keepalive (GET_DEVICE_TIME) to this node */
     DWORD   t_seen;         /* last complete frame from this node, for a silent link */
+    DWORD   t_tx;           /* last frame written to the serial port (burst pacing) */
+    DWORD   t_grace;        /* ignore serial input until then (after a reset pulse) */
     int     hs_ok;          /* the node answered APP_START */
+    unsigned char hs_fails; /* connections that ended without SELF_INFO */
     outq_t  out;            /* frames waiting for this node's socket */
     DWORD   t_poll;         /* next SYNC_NEXT */
     unsigned char *rx;
@@ -446,6 +454,7 @@ static int send_frame(node_t *nd, const unsigned char *body, int len)
 {
     unsigned char pkt[3 + 512];
     DWORD written = 0;
+    int ok;
     if (nd == &g_node[g_primary]) g_last_primary_tx = now_ms();
     if (!nd->is_com) return outq_frame(&nd->out, 0x3C, body, len);
     if (nd->h == INVALID_HANDLE_VALUE || len < 0 || len > 512) {
@@ -457,23 +466,38 @@ static int send_frame(node_t *nd, const unsigned char *body, int len)
         }
         return 0;
     }
+    /* Small pause between back-to-back writes to a serial companion. A bare-metal
+       firmware with a tiny UART RX FIFO (ommesh-fw D356 drops 200 bytes in one burst:
+       31 of 40 replies, then deaf until reset) loses sync when frames arrive with no
+       gap; 4 ms per frame is invisible at the protocol level (measured 26.12.2026). */
+    if (nd->t_tx) {
+        DWORD gap = now_ms() - nd->t_tx;
+        if (gap < (DWORD)COM_FRAME_GAP_MS) Sleep((DWORD)COM_FRAME_GAP_MS - gap);
+    }
     pkt[0] = 0x3C;
     pkt[1] = (unsigned char)(len & 0xFF);
     pkt[2] = (unsigned char)((len >> 8) & 0xFF);
     memcpy(pkt + 3, body, (size_t)len);
-    return WriteFile(nd->h, pkt, (DWORD)len + 3, &written, NULL) && written == (DWORD)len + 3;
+    ok = WriteFile(nd->h, pkt, (DWORD)len + 3, &written, NULL) && written == (DWORD)len + 3;
+    if (ok) nd->t_tx = now_ms();
+    return ok;
 }
 
-static void node_handshake(int i)
+static void send_app_start(node_t *nd)
 {
     unsigned char start[13];
-    unsigned char req = 0x04;             /* CMD_GET_CONTACTS, full dump */
     memset(start, 0, sizeof(start));
     start[0] = CMD_APP_START;
     start[1] = 0x03;
     memcpy(start + 8, "mchub", 5);
-    send_frame(&g_node[i], start, 13);
-    send_frame(&g_node[i], &req, 1);      /* the hub keeps the union, not the client */
+    send_frame(nd, start, 13);
+}
+
+static void node_handshake(int i)
+{
+    /* APP_START only: GET_CONTACTS goes out when SELF_INFO arrives (node_frame), so a
+       node that ignores APP_START is not flooded with full contact dumps on every retry */
+    send_app_start(&g_node[i]);
 }
 
 static unsigned long long fnv1a(const unsigned char *p, int n)
@@ -783,11 +807,17 @@ static void node_frame(int i, const unsigned char *b, int n)
     if (b[0] == PKT_SELF_INFO && n > 58) {
         char name[34];
         int l = n - 58;
+        int first_hs = !g_node[i].hs_ok;
         if (l > 32) l = 32;
         memcpy(name, b + 58, (size_t)l);
         name[l] = 0;
         g_node[i].hs_ok = 1;
         g_node[i].reason = HUB_WHY_NONE;
+        g_node[i].hs_fails = 0;
+        if (first_hs) {
+            unsigned char req = CMD_GET_CONTACTS;   /* full dump, only after the handshake */
+            send_frame(&g_node[i], &req, 1);
+        }
         if (n <= (int)sizeof(g_node[i].self)) {
             memcpy(g_node[i].self, b, (size_t)n);
             g_node[i].self_n = n;
@@ -1102,6 +1132,8 @@ static void node_close(int i)
     g_node[i].hs_ok = 0;
     g_node[i].t_hb = 0;
     g_node[i].t_seen = 0;
+    g_node[i].t_tx = 0;
+    g_node[i].t_grace = 0;
     if (was == 2) g_node[i].down_t = now_ms() ? now_ms() : 1;
     g_node[i].t_retry = now_ms() + RETRY_MS;
     /* a lost link is reported by the caller (it knows why); a failed attempt used to be
@@ -1148,6 +1180,22 @@ static int com_open(node_t *nd)
     return 1;
 }
 
+/* A USB serial companion that connects but never answers APP_START is usually a wedged
+   firmware (measured on ommesh-fw D356: it still dumped contacts but ignored APP_START
+   and heartbeats until a hardware reset). ESP32 boards wire RTS to EN: pulse it once
+   after a failed handshake and let the board boot; com_read drops the boot log bytes
+   for t_grace ms so they cannot be mistaken for a frame. A healthy node never gets here. */
+static void com_reset_pulse(node_t *nd)
+{
+    if (nd->h == INVALID_HANDLE_VALUE) return;
+    EscapeCommFunction(nd->h, CLRDTR);
+    EscapeCommFunction(nd->h, SETRTS);
+    Sleep(120);
+    EscapeCommFunction(nd->h, CLRRTS);
+    nd->t_grace = now_ms() + 1300;
+    logf_("node '%s' (%s): reset pulse after a failed handshake", nd->name, nd->host);
+}
+
 static void com_read(int i)
 {
     node_t *nd = &g_node[i];
@@ -1158,6 +1206,7 @@ static void com_read(int i)
         return;
     }
     if (!got) return;
+    if (nd->t_grace && (int)(now_ms() - nd->t_grace) < 0) return;   /* boot log noise */
     nd->t_rx = now_ms();
     nd->rx_len += (int)got;
     for (;;) {
@@ -1200,14 +1249,18 @@ static void node_try_connect(int i)
         if (com_open(nd)) {
             nd->state = 2;
             nd->hs_ok = 0;
-            nd->t_hs = now_ms() + 5000;
+            nd->t_hs = now_ms() + HANDSHAKE_RETRY_MS;
+            nd->t_hs_dead = now_ms() + (nd->hs_fails ? HANDSHAKE_BOOT_MS : HANDSHAKE_DEAD_MS);
             nd->t_hb = now_ms() + NODE_HB_MS;
             nd->t_seen = now_ms() ? now_ms() : 1;
+            nd->t_tx = 0;
+            nd->t_grace = 0;
             nd->frames = 0; nd->snr4_sum = 0; nd->rssi_sum = 0;   /* quality since this link */
             nd->down_t = 0;
             nd->reason = HUB_WHY_NONE;
             outq_reset(&nd->out);
             logf_("node '%s' opened (%s)", nd->name, nd->host);
+            if (nd->hs_fails) com_reset_pulse(nd);
             node_handshake(i);
         } else {
             node_note_down(i, "cannot open the port", HUB_WHY_COM);
@@ -1230,7 +1283,8 @@ static void node_try_connect(int i)
         nd->state = 2;
         nd->t_warn = 0;
         nd->hs_ok = 0;
-        nd->t_hs = now_ms() + 5000;
+        nd->t_hs = now_ms() + HANDSHAKE_RETRY_MS;
+        nd->t_hs_dead = now_ms() + HANDSHAKE_DEAD_MS;
         nd->t_hb = now_ms() + NODE_HB_MS;
         nd->t_seen = now_ms() ? now_ms() : 1;
         nd->frames = 0; nd->snr4_sum = 0; nd->rssi_sum = 0;
@@ -1266,7 +1320,8 @@ static void node_check_connect(int i)
                 g_node[i].state = 2;
                 g_node[i].t_warn = 0;
                 g_node[i].hs_ok = 0;
-                g_node[i].t_hs = now_ms() + 5000;
+                g_node[i].t_hs = now_ms() + HANDSHAKE_RETRY_MS;
+                g_node[i].t_hs_dead = now_ms() + HANDSHAKE_DEAD_MS;
                 g_node[i].t_hb = now_ms() + NODE_HB_MS;
                 g_node[i].t_seen = now_ms() ? now_ms() : 1;
                 g_node[i].frames = 0; g_node[i].snr4_sum = 0; g_node[i].rssi_sum = 0;
@@ -1891,6 +1946,9 @@ static int hub_common(HANDLE ready)
                 logf_("node '%s': silent for %d s, reopening the link",
                       nd->name, NODE_DEAD_MS / 1000);
                 nd->reason = HUB_WHY_TIMEOUT;
+                /* a healthy node answers the 5 s heartbeat, so this is a zombie or a
+                   wedged firmware: a COM node gets a reset pulse when the link reopens */
+                nd->hs_fails++;
                 node_close(i);
                 continue;
             }
@@ -1956,13 +2014,23 @@ static int hub_common(HANDLE ready)
                 g_ask_mask = 0;
             }
         }
-        /* a node that connects but never answers APP_START is not "up": retry it */
+        /* a node that connects but never answers APP_START is not "up": repeat
+           APP_START once a second up to the deadline (a board that was just reset
+           needs about two seconds to boot), and only then drop the link. A COM node
+           gets a reset pulse on the next connect after such a failure. */
         for (i = 0; i < g_nodes; i++) {
             node_t *nd = &g_node[i];
             if (nd->state == 2 && !nd->hs_ok && (int)(now - nd->t_hs) >= 0) {
-                logf_("node '%s': no SELF_INFO within 5 s, retrying", nd->name);
-                nd->reason = HUB_WHY_NO_SELF;
-                node_close(i);
+                if ((int)(now - nd->t_hs_dead) < 0) {
+                    send_app_start(nd);
+                    nd->t_hs = now + HANDSHAKE_RETRY_MS;
+                } else {
+                    logf_("node '%s': no SELF_INFO within %d s, retrying", nd->name,
+                          HANDSHAKE_DEAD_MS / 1000);
+                    nd->reason = HUB_WHY_NO_SELF;
+                    nd->hs_fails++;
+                    node_close(i);
+                }
             }
         }
         /* the firmware drops a client silent for 90 s; with no client attached the hub must
