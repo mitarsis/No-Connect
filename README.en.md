@@ -18,7 +18,7 @@
 
 <p align="center">
   <img alt="Status: alpha" src="https://img.shields.io/badge/status-alpha-orange">
-  <img alt="Version 0.1.7-alpha" src="https://img.shields.io/badge/version-0.1.7--alpha-blue">
+  <img alt="Version 0.1.8-alpha" src="https://img.shields.io/badge/version-0.1.8--alpha-blue">
   <img alt="Windows 7 SP1 and later" src="https://img.shields.io/badge/Windows-7%20SP1%2B-0078D6">
   <img alt="MIT License" src="https://img.shields.io/badge/license-MIT-green">
 </p>
@@ -63,7 +63,7 @@ helper.
 
 Ready-to-run builds are in **[Releases](https://github.com/mitarsis/No-Connect/releases/latest)**:
 
-- **`NoConnect-0.1.7-alpha-win32.zip`** — the client, the BLE helper, sample settings, README and `docs`;
+- **`NoConnect-0.1.8-alpha-win32.zip`** — the client, the BLE helper, sample settings, README and `docs`;
 - client only — `noconnect.exe`; for BLE on Windows 10/11 put `noconnect-ble.exe` next to it.
 
 No installation: unpack into any folder and run `noconnect.exe` (settings and data stay beside it).

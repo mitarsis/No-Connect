@@ -13,7 +13,7 @@
  * Source is ASCII-only: every Russian label is written as \u escapes.
  */
 
-#define MC_APP_VERSION    "0.1.7-alpha"
+#define MC_APP_VERSION    "0.1.8-alpha"
 /* the commit this binary came from: build-gui-msvc.bat passes /DAPP_BUILD=... */
 #ifndef APP_BUILD
 #define APP_BUILD         "dev"
@@ -1032,7 +1032,7 @@ static const struct { const WCHAR *ru, *en; } g_tr[] = {
     { L"\u0441\u0442\u0430\u0442\u0443\u0441: %d.%02d V \u00b7 \u0432 \u0441\u0435\u0442\u0438 %u \u0447 %u \u043c\u0438\u043d \u00b7 snr %.2f dB \u00b7 rx %u \u0441 \u00b7 \u043e\u0448\u0438\u0431\u043e\u043a %u",
       L"status: %d.%02d V \u00b7 up %u h %u min \u00b7 snr %.2f dB \u00b7 rx %u s \u00b7 errors %u" },
     { L"CLI \u043f\u043e \u0432\u043e\u0437\u0434\u0443\u0445\u0443\u2026", L"CLI over the air\u2026" },
-    { L"\u0423\u0437\u0435\u043b\u2026", L"Node\u2026" },
+    { L"\u0420\u0435\u043f\u0438\u0442\u0435\u0440\u2026", L"Repeater\u2026" },
     { L"CLI \u043f\u043e \u0432\u043e\u0437\u0434\u0443\u0445\u0443 \u2014 %s", L"CLI over the air \u2014 %s" },
     { L"\u041a\u043e\u043c\u0430\u043d\u0434\u044b \u0443\u0445\u043e\u0434\u044f\u0442 \u043a\u043e\u043c\u043d\u0430\u0442\u0435 \u0442\u0435\u043a\u0441\u0442\u043e\u043c CLI (txt_type 3); \u043e\u0442\u0432\u0435\u0442 \u043f\u0440\u0438\u0445\u043e\u0434\u0438\u0442 \u043e\u0431\u044b\u0447\u043d\u044b\u043c \u0441\u043e\u043e\u0431\u0449\u0435\u043d\u0438\u0435\u043c.",
       L"Commands go to the room as CLI text (txt_type 3); the answer arrives as a normal message." },
@@ -1049,24 +1049,24 @@ static const struct { const WCHAR *ru, *en; } g_tr[] = {
     { L"\u0413\u043e\u0441\u0442\u044f\u043c \u0442\u043e\u043b\u044c\u043a\u043e \u0447\u0442\u0435\u043d\u0438\u0435", L"Guests read only" },
     { L"\u0421\u043c\u0435\u043d\u0438\u0442\u044c \u043f\u0430\u0440\u043e\u043b\u044c \u0430\u0434\u043c\u0438\u043d\u0430\u2026", L"Change the admin password\u2026" },
     { L"\u0412\u0435\u0440\u0441\u0438\u044f \u043f\u0440\u043e\u0448\u0438\u0432\u043a\u0438", L"Firmware version" },
-    { L"\u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u043a\u043e\u043c\u043d\u0430\u0442\u0443 \u0438\u043b\u0438 \u0443\u0437\u0435\u043b \u0432 \u0441\u043f\u0438\u0441\u043a\u0435",
-      L"Choose a room or a node in the list" },
-    { L"\u041a\u043e\u043c\u0430\u043d\u0434\u044b \u0443\u0445\u043e\u0434\u044f\u0442 \u0443\u0437\u043b\u0443 \u0442\u0435\u043a\u0441\u0442\u043e\u043c CLI (txt_type 3); \u043e\u0442\u0432\u0435\u0442 \u043f\u0440\u0438\u0445\u043e\u0434\u0438\u0442 \u043e\u0431\u044b\u0447\u043d\u044b\u043c \u0441\u043e\u043e\u0431\u0449\u0435\u043d\u0438\u0435\u043c.",
-      L"Commands go to the node as CLI text (txt_type 3); the answer arrives as a normal message." },
-    { L"\u041f\u0430\u0440\u043e\u043b\u044c: \u0442\u043e\u0442, \u0447\u0442\u043e \u0437\u0430\u0434\u0430\u043d \u0432 \u043a\u043e\u043d\u0441\u043e\u043b\u0438 \u0443\u0437\u043b\u0430",
-      L"Password: the one set in the node's console" },
-    { L"\u041f\u0435\u0440\u0435\u0438\u043c\u0435\u043d\u043e\u0432\u0430\u0442\u044c \u0443\u0437\u0435\u043b\u2026", L"Rename the node\u2026" },
-    { L"\u041d\u043e\u0432\u043e\u0435 \u0438\u043c\u044f \u0443\u0437\u043b\u0430 (\u0434\u043e 31 \u0441\u0438\u043c\u0432\u043e\u043b\u0430)",
-      L"New node name (up to 31 characters)" },
-    { L"\u0418\u043c\u044f \u0443\u0437\u043b\u0430", L"Node name" },
-    { L"\u0421\u043c\u0435\u043d\u0438\u0442\u044c \u043f\u0430\u0440\u043e\u043b\u044c \u0430\u0434\u043c\u0438\u043d\u0430 \u0443\u0437\u043b\u0430\u2026",
-      L"Change the node's admin password\u2026" },
+    { L"\u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u043a\u043e\u043c\u043d\u0430\u0442\u0443 \u0438\u043b\u0438 \u0440\u0435\u043f\u0438\u0442\u0435\u0440 \u0432 \u0441\u043f\u0438\u0441\u043a\u0435",
+      L"Choose a room or a repeater in the list" },
+    { L"\u041a\u043e\u043c\u0430\u043d\u0434\u044b \u0443\u0445\u043e\u0434\u044f\u0442 \u0440\u0435\u043f\u0438\u0442\u0435\u0440\u0443 \u0442\u0435\u043a\u0441\u0442\u043e\u043c CLI (txt_type 3); \u043e\u0442\u0432\u0435\u0442 \u043f\u0440\u0438\u0445\u043e\u0434\u0438\u0442 \u043e\u0431\u044b\u0447\u043d\u044b\u043c \u0441\u043e\u043e\u0431\u0449\u0435\u043d\u0438\u0435\u043c.",
+      L"Commands go to the repeater as CLI text (txt_type 3); the answer arrives as a normal message." },
+    { L"\u041f\u0430\u0440\u043e\u043b\u044c: \u0442\u043e\u0442, \u0447\u0442\u043e \u0437\u0430\u0434\u0430\u043d \u0432 \u043a\u043e\u043d\u0441\u043e\u043b\u0438 \u0440\u0435\u043f\u0438\u0442\u0435\u0440\u0430",
+      L"Password: the one set in the repeater's console" },
+    { L"\u041f\u0435\u0440\u0435\u0438\u043c\u0435\u043d\u043e\u0432\u0430\u0442\u044c \u0440\u0435\u043f\u0438\u0442\u0435\u0440\u2026", L"Rename the repeater\u2026" },
+    { L"\u041d\u043e\u0432\u043e\u0435 \u0438\u043c\u044f \u0440\u0435\u043f\u0438\u0442\u0435\u0440\u0430 (\u0434\u043e 31 \u0441\u0438\u043c\u0432\u043e\u043b\u0430)",
+      L"New repeater name (up to 31 characters)" },
+    { L"\u0418\u043c\u044f \u0440\u0435\u043f\u0438\u0442\u0435\u0440\u0430", L"Repeater name" },
+    { L"\u0421\u043c\u0435\u043d\u0438\u0442\u044c \u043f\u0430\u0440\u043e\u043b\u044c \u0430\u0434\u043c\u0438\u043d\u0430 \u0440\u0435\u043f\u0438\u0442\u0435\u0440\u0430\u2026",
+      L"Change the repeater's admin password\u2026" },
     { L"\u041d\u043e\u0432\u044b\u0439 \u043f\u0430\u0440\u043e\u043b\u044c \u0430\u0434\u043c\u0438\u043d\u0430", L"New admin password" },
     { L"\u0422\u0435\u043b\u0435\u043c\u0435\u0442\u0440\u0438\u044f", L"Telemetry" },
-    { L"\u041f\u0435\u0440\u0435\u0437\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044c \u0443\u0437\u0435\u043b\u2026", L"Reboot the node\u2026" },
+    { L"\u041f\u0435\u0440\u0435\u0437\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044c \u0440\u0435\u043f\u0438\u0442\u0435\u0440\u2026", L"Reboot the repeater\u2026" },
     { L"ACL \u043f\u043e \u0432\u043e\u0437\u0434\u0443\u0445\u0443\u2026", L"ACL over the air\u2026" },
-    { L"\u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438 \u0443\u0437\u043b\u0430\u2026", L"Node settings\u2026" },
-    { L"\u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438 \u0443\u0437\u043b\u0430 \u2014 %s", L"Node settings \u2014 %s" },
+    { L"\u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438 \u0440\u0435\u043f\u0438\u0442\u0435\u0440\u0430\u2026", L"Repeater settings\u2026" },
+    { L"\u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438 \u0440\u0435\u043f\u0438\u0442\u0435\u0440\u0430 \u2014 %s", L"Repeater settings \u2014 %s" },
     { L"\u041f\u0440\u043e\u0447\u0438\u0442\u0430\u0442\u044c", L"Read" },
     { L"\u0417\u0430\u043f\u0438\u0441\u0430\u0442\u044c\u2026", L"Write\u2026" },
     { L"\u0427\u0430\u0441\u0442\u043e\u0442\u0430, \u041c\u0413\u0446", L"Frequency, MHz" },
@@ -1087,10 +1087,10 @@ static const struct { const WCHAR *ru, *en; } g_tr[] = {
     { L"\u0437\u0430\u043f\u0438\u0441\u0430\u043d\u043e %d \u0438\u0437 %d", L"written %d of %d" },
     { L"\u043f\u0438\u0448\u0443 %d \u0438\u0437 %d", L"writing %d of %d" },
     { L"\u0438\u0437\u043c\u0435\u043d\u0435\u043d\u0438\u0439 \u043d\u0435\u0442", L"nothing to write" },
-    { L"\u0423\u0437\u0435\u043b %s \u043f\u043e\u043b\u0443\u0447\u0438\u0442:", L"The node %s will get:" },
+    { L"\u0420\u0435\u043f\u0438\u0442\u0435\u0440 %s \u043f\u043e\u043b\u0443\u0447\u0438\u0442:", L"The repeater %s will get:" },
     { L"\u0417\u0430\u043f\u0438\u0441\u0430\u0442\u044c?", L"Write?" },
-    { L"\u0423\u0437\u0435\u043b \u043f\u0435\u0440\u0435\u0437\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u0441\u044f \u0447\u0435\u0440\u0435\u0437 \u0441\u0435\u043a\u0443\u043d\u0434\u0443 \u0438 \u0432\u044b\u043f\u0430\u0434\u0435\u0442 \u0438\u0437 \u043c\u0435\u0448\u0430 \u043d\u0430 \u0432\u0440\u0435\u043c\u044f \u043f\u0435\u0440\u0435\u0437\u0430\u0433\u0440\u0443\u0437\u043a\u0438. \u042d\u0442\u043e \u0442\u043e\u0447\u043d\u043e \u043d\u0443\u0436\u043d\u043e?",
-      L"The node reboots in a second and leaves the mesh while it boots. Are you sure?" },
+    { L"\u0420\u0435\u043f\u0438\u0442\u0435\u0440 \u043f\u0435\u0440\u0435\u0437\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u0441\u044f \u0447\u0435\u0440\u0435\u0437 \u0441\u0435\u043a\u0443\u043d\u0434\u0443 \u0438 \u0432\u044b\u043f\u0430\u0434\u0435\u0442 \u0438\u0437 \u043c\u0435\u0448\u0430 \u043d\u0430 \u0432\u0440\u0435\u043c\u044f \u043f\u0435\u0440\u0435\u0437\u0430\u0433\u0440\u0443\u0437\u043a\u0438. \u042d\u0442\u043e \u0442\u043e\u0447\u043d\u043e \u043d\u0443\u0436\u043d\u043e?",
+      L"The repeater reboots in a second and leaves the mesh while it boots. Are you sure?" },
     { L"\u0423\u0441\u0438\u043b\u0435\u043d\u0438\u0435 RX", L"RX gain" },
     { L"RX \u0437\u0430\u0434\u0435\u0440\u0436\u043a\u0430", L"RX delay" },
     { L"TX \u0437\u0430\u0434\u0435\u0440\u0436\u043a\u0430", L"TX delay" },
@@ -36274,7 +36274,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                     AppendMenuW(m, MF_STRING, 9035, tr(L"\u041a\u043e\u043d\u0441\u043e\u043b\u044c \u043a\u043e\u043c\u043d\u0430\u0442\u044b\u2026"));
                     AppendMenuW(m, MF_STRING, 9036, tr(L"CLI \u043f\u043e \u0432\u043e\u0437\u0434\u0443\u0445\u0443\u2026"));
                 } else if (g_contacts[ci].type == 2) {
-                    AppendMenuW(m, MF_STRING, 9015, tr(L"\u0423\u0437\u0435\u043b\u2026"));
+                    AppendMenuW(m, MF_STRING, 9015, tr(L"\u0420\u0435\u043f\u0438\u0442\u0435\u0440\u2026"));
                     AppendMenuW(m, MF_STRING, 9036, tr(L"CLI \u043f\u043e \u0432\u043e\u0437\u0434\u0443\u0445\u0443\u2026"));
                 }
                 AppendMenuW(m, MF_STRING, 9006, tr(L"\u0422\u0440\u0430\u0441\u0441\u0430"));
@@ -36510,7 +36510,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             int ci = (int)lp;
             if (ci < 0) ci = tree_selected_ci();
             if (ci < 0 || ci >= g_contacts_n || (g_contacts[ci].type != 3 && g_contacts[ci].type != 2)) {
-                set_status(0, tr(L"\u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u043a\u043e\u043c\u043d\u0430\u0442\u0443 \u0438\u043b\u0438 \u0443\u0437\u0435\u043b \u0432 \u0441\u043f\u0438\u0441\u043a\u0435"));
+                set_status(0, tr(L"\u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u043a\u043e\u043c\u043d\u0430\u0442\u0443 \u0438\u043b\u0438 \u0440\u0435\u043f\u0438\u0442\u0435\u0440 \u0432 \u0441\u043f\u0438\u0441\u043a\u0435"));
                 break;
             }
             room_cli_window(ci);
@@ -46759,7 +46759,7 @@ static void room_card_fill(int ci)
     if (g_contacts[ci].type == 3)
         rc_at(tr(L"\u041f\u0430\u0440\u043e\u043b\u044c: hello \u2014 \u0433\u043e\u0441\u0442\u044c, password \u2014 \u0430\u0434\u043c\u0438\u043d"));
     else
-        rc_at(tr(L"\u041f\u0430\u0440\u043e\u043b\u044c: \u0442\u043e\u0442, \u0447\u0442\u043e \u0437\u0430\u0434\u0430\u043d \u0432 \u043a\u043e\u043d\u0441\u043e\u043b\u0438 \u0443\u0437\u043b\u0430"));
+        rc_at(tr(L"\u041f\u0430\u0440\u043e\u043b\u044c: \u0442\u043e\u0442, \u0447\u0442\u043e \u0437\u0430\u0434\u0430\u043d \u0432 \u043a\u043e\u043d\u0441\u043e\u043b\u0438 \u0440\u0435\u043f\u0438\u0442\u0435\u0440\u0430"));
 }
 
 static void room_send_command(int ci, const WCHAR *wcmd)
@@ -47151,7 +47151,7 @@ static void ns_write(void)
         return;
     }
     utf8_to_w(g_contacts[g_ns_ci].name, wn, 80);
-    swprintf(msg, 1600, tr(L"\u0423\u0437\u0435\u043b %s \u043f\u043e\u043b\u0443\u0447\u0438\u0442:"), wn);
+    swprintf(msg, 1600, tr(L"\u0420\u0435\u043f\u0438\u0442\u0435\u0440 %s \u043f\u043e\u043b\u0443\u0447\u0438\u0442:"), wn);
     for (i = 0; i < n && i < 12; i++) {
         WCHAR wc[96];
         utf8_to_w(g_ns_q[i], wc, 96);
@@ -47203,7 +47203,7 @@ static void node_settings(int ci)
 
     if (ci < 0 || ci >= g_contacts_n || g_contacts[ci].type != 2) return;
     utf8_to_w(g_contacts[ci].name, wn, 64);
-    swprintf(cap, 160, tr(L"\u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438 \u0443\u0437\u043b\u0430 \u2014 %s"), wn);
+    swprintf(cap, 160, tr(L"\u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438 \u0440\u0435\u043f\u0438\u0442\u0435\u0440\u0430 \u2014 %s"), wn);
     if (g_ns_win && IsWindow(g_ns_win)) {
         g_ns_ci = ci;
         SetWindowTextW(g_ns_win, cap);
@@ -47367,16 +47367,16 @@ static void room_card_actions(HWND owner, int ci)
         AppendMenuW(m, MF_STRING, ID_RC_ACT_NEIGH,  tr(L"\u0421\u043e\u0441\u0435\u0434\u0438"));
         AppendMenuW(m, MF_STRING, ID_RC_ACT_ACL,    tr(L"ACL \u043f\u043e \u0432\u043e\u0437\u0434\u0443\u0445\u0443\u2026"));
         AppendMenuW(m, MF_SEPARATOR, 0, NULL);
-        AppendMenuW(m, MF_STRING, ID_RC_ACT_RENAME, tr(L"\u041f\u0435\u0440\u0435\u0438\u043c\u0435\u043d\u043e\u0432\u0430\u0442\u044c \u0443\u0437\u0435\u043b\u2026"));
-        AppendMenuW(m, MF_STRING, ID_RC_ACT_PWD,    tr(L"\u0421\u043c\u0435\u043d\u0438\u0442\u044c \u043f\u0430\u0440\u043e\u043b\u044c \u0430\u0434\u043c\u0438\u043d\u0430 \u0443\u0437\u043b\u0430\u2026"));
+        AppendMenuW(m, MF_STRING, ID_RC_ACT_RENAME, tr(L"\u041f\u0435\u0440\u0435\u0438\u043c\u0435\u043d\u043e\u0432\u0430\u0442\u044c \u0440\u0435\u043f\u0438\u0442\u0435\u0440\u2026"));
+        AppendMenuW(m, MF_STRING, ID_RC_ACT_PWD,    tr(L"\u0421\u043c\u0435\u043d\u0438\u0442\u044c \u043f\u0430\u0440\u043e\u043b\u044c \u0430\u0434\u043c\u0438\u043d\u0430 \u0440\u0435\u043f\u0438\u0442\u0435\u0440\u0430\u2026"));
         AppendMenuW(m, MF_STRING, ID_RC_ACT_RIGHTS, tr(L"\u0414\u0430\u0442\u044c \u043f\u0440\u0430\u0432\u0430 \u043f\u043e \u043a\u043b\u044e\u0447\u0443\u2026"));
         AppendMenuW(m, MF_SEPARATOR, 0, NULL);
         AppendMenuW(m, MF_STRING, ID_RC_ACT_CLOCK,  tr(L"\u0421\u0438\u043d\u0445\u0440\u043e\u043d\u0438\u0437\u0438\u0440\u043e\u0432\u0430\u0442\u044c \u0447\u0430\u0441\u044b"));
         AppendMenuW(m, MF_STRING, ID_RC_ACT_ADV,    tr(L"\u0420\u0430\u0437\u043e\u0441\u043b\u0430\u0442\u044c \u0430\u043d\u043e\u043d\u0441"));
-        AppendMenuW(m, MF_STRING, ID_RC_ACT_REBOOT, tr(L"\u041f\u0435\u0440\u0435\u0437\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044c \u0443\u0437\u0435\u043b\u2026"));
+        AppendMenuW(m, MF_STRING, ID_RC_ACT_REBOOT, tr(L"\u041f\u0435\u0440\u0435\u0437\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044c \u0440\u0435\u043f\u0438\u0442\u0435\u0440\u2026"));
         AppendMenuW(m, MF_SEPARATOR, 0, NULL);
         AppendMenuW(m, MF_STRING, ID_RC_ACT_SETTINGS,
-                    tr(L"\u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438 \u0443\u0437\u043b\u0430\u2026"));
+                    tr(L"\u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0438 \u0440\u0435\u043f\u0438\u0442\u0435\u0440\u0430\u2026"));
         AppendMenuW(m, MF_STRING, ID_RC_ACT_CLI, tr(L"CLI \u043f\u043e \u0432\u043e\u0437\u0434\u0443\u0445\u0443\u2026"));
     } else {
         AppendMenuW(m, MF_STRING, ID_RC_ACT_RENAME, tr(L"\u041f\u0435\u0440\u0435\u0438\u043c\u0435\u043d\u043e\u0432\u0430\u0442\u044c \u043a\u043e\u043c\u043d\u0430\u0442\u0443\u2026"));
@@ -47416,7 +47416,7 @@ static void room_card_act(HWND owner, int ci, int sel)
         WCHAR wpwd[40], wlast[64], cmd[200];
         char pwd[64];
         utf8_to_w(room_pwd_get(g_contacts[ci].pub), wlast, 64);
-        if (msg_input_ex(owner, tr(L"\u0421\u043c\u0435\u043d\u0438\u0442\u044c \u043f\u0430\u0440\u043e\u043b\u044c \u0430\u0434\u043c\u0438\u043d\u0430 \u0443\u0437\u043b\u0430\u2026"),
+        if (msg_input_ex(owner, tr(L"\u0421\u043c\u0435\u043d\u0438\u0442\u044c \u043f\u0430\u0440\u043e\u043b\u044c \u0430\u0434\u043c\u0438\u043d\u0430 \u0440\u0435\u043f\u0438\u0442\u0435\u0440\u0430\u2026"),
                          tr(L"\u041d\u043e\u0432\u044b\u0439 \u043f\u0430\u0440\u043e\u043b\u044c \u0430\u0434\u043c\u0438\u043d\u0430"),
                          wpwd, 40, wlast) == IDOK) {
             w_to_utf8(wpwd, pwd, 64);
@@ -47431,8 +47431,8 @@ static void room_card_act(HWND owner, int ci, int sel)
         }
     } else if (sel == ID_RC_ACT_REBOOT) {
         if (MessageBoxW(owner,
-                        tr(L"\u0423\u0437\u0435\u043b \u043f\u0435\u0440\u0435\u0437\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u0441\u044f \u0447\u0435\u0440\u0435\u0437 \u0441\u0435\u043a\u0443\u043d\u0434\u0443 \u0438 \u0432\u044b\u043f\u0430\u0434\u0435\u0442 \u0438\u0437 \u043c\u0435\u0448\u0430 \u043d\u0430 \u0432\u0440\u0435\u043c\u044f \u043f\u0435\u0440\u0435\u0437\u0430\u0433\u0440\u0443\u0437\u043a\u0438. \u042d\u0442\u043e \u0442\u043e\u0447\u043d\u043e \u043d\u0443\u0436\u043d\u043e?"),
-                        tr(L"\u041f\u0435\u0440\u0435\u0437\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044c \u0443\u0437\u0435\u043b\u2026"),
+                        tr(L"\u0420\u0435\u043f\u0438\u0442\u0435\u0440 \u043f\u0435\u0440\u0435\u0437\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u0441\u044f \u0447\u0435\u0440\u0435\u0437 \u0441\u0435\u043a\u0443\u043d\u0434\u0443 \u0438 \u0432\u044b\u043f\u0430\u0434\u0435\u0442 \u0438\u0437 \u043c\u0435\u0448\u0430 \u043d\u0430 \u0432\u0440\u0435\u043c\u044f \u043f\u0435\u0440\u0435\u0437\u0430\u0433\u0440\u0443\u0437\u043a\u0438. \u042d\u0442\u043e \u0442\u043e\u0447\u043d\u043e \u043d\u0443\u0436\u043d\u043e?"),
+                        tr(L"\u041f\u0435\u0440\u0435\u0437\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044c \u0440\u0435\u043f\u0438\u0442\u0435\u0440\u2026"),
                         MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES) {
             room_send_command(ci, L"reboot");
         }
@@ -47440,9 +47440,9 @@ static void room_card_act(HWND owner, int ci, int sel)
         WCHAR name[40], cmd[200], wcur[64];
         int node = (g_contacts[ci].type == 2);
         utf8_to_w(g_contacts[ci].name, wcur, 64);
-        if (msg_input_ex(owner, node ? tr(L"\u0418\u043c\u044f \u0443\u0437\u043b\u0430")
+        if (msg_input_ex(owner, node ? tr(L"\u0418\u043c\u044f \u0440\u0435\u043f\u0438\u0442\u0435\u0440\u0430")
                                      : tr(L"\u0418\u043c\u044f \u043a\u043e\u043c\u043d\u0430\u0442\u044b"),
-                         node ? tr(L"\u041d\u043e\u0432\u043e\u0435 \u0438\u043c\u044f \u0443\u0437\u043b\u0430 (\u0434\u043e 31 \u0441\u0438\u043c\u0432\u043e\u043b\u0430)")
+                         node ? tr(L"\u041d\u043e\u0432\u043e\u0435 \u0438\u043c\u044f \u0440\u0435\u043f\u0438\u0442\u0435\u0440\u0430 (\u0434\u043e 31 \u0441\u0438\u043c\u0432\u043e\u043b\u0430)")
                               : tr(L"\u041d\u043e\u0432\u043e\u0435 \u0438\u043c\u044f \u043a\u043e\u043c\u043d\u0430\u0442\u044b (\u0434\u043e 31 \u0441\u0438\u043c\u0432\u043e\u043b\u0430)"),
                          name, 40, wcur) == IDOK) {
             swprintf(cmd, 200, L"set name %s", name);
@@ -48518,7 +48518,7 @@ static void room_cli_window(int ci)
     utf8_to_w(g_contacts[ci].name, wn, 64);
     swprintf(cap, 180, tr(L"CLI \u043f\u043e \u0432\u043e\u0437\u0434\u0443\u0445\u0443 \u2014 %s"), wn);
     hint = (g_contacts[ci].type == 2)
-           ? tr(L"\u041a\u043e\u043c\u0430\u043d\u0434\u044b \u0443\u0445\u043e\u0434\u044f\u0442 \u0443\u0437\u043b\u0443 \u0442\u0435\u043a\u0441\u0442\u043e\u043c CLI (txt_type 3); \u043e\u0442\u0432\u0435\u0442 \u043f\u0440\u0438\u0445\u043e\u0434\u0438\u0442 \u043e\u0431\u044b\u0447\u043d\u044b\u043c \u0441\u043e\u043e\u0431\u0449\u0435\u043d\u0438\u0435\u043c.")
+           ? tr(L"\u041a\u043e\u043c\u0430\u043d\u0434\u044b \u0443\u0445\u043e\u0434\u044f\u0442 \u0440\u0435\u043f\u0438\u0442\u0435\u0440\u0443 \u0442\u0435\u043a\u0441\u0442\u043e\u043c CLI (txt_type 3); \u043e\u0442\u0432\u0435\u0442 \u043f\u0440\u0438\u0445\u043e\u0434\u0438\u0442 \u043e\u0431\u044b\u0447\u043d\u044b\u043c \u0441\u043e\u043e\u0431\u0449\u0435\u043d\u0438\u0435\u043c.")
            : tr(L"\u041a\u043e\u043c\u0430\u043d\u0434\u044b \u0443\u0445\u043e\u0434\u044f\u0442 \u043a\u043e\u043c\u043d\u0430\u0442\u0435 \u0442\u0435\u043a\u0441\u0442\u043e\u043c CLI (txt_type 3); \u043e\u0442\u0432\u0435\u0442 \u043f\u0440\u0438\u0445\u043e\u0434\u0438\u0442 \u043e\u0431\u044b\u0447\u043d\u044b\u043c \u0441\u043e\u043e\u0431\u0449\u0435\u043d\u0438\u0435\u043c.");
     if (g_rcli_win && IsWindow(g_rcli_win)) {
         g_rcli_ci = ci;
