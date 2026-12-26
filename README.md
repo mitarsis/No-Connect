@@ -23,7 +23,7 @@
   <img alt="Лицензия MIT" src="https://img.shields.io/badge/license-MIT-green">
 </p>
 
-**No Connect** — клиент сети MeshCore на чистом C под Win32. Один `noconnect.exe` без установщика,
+**No Connect** — клиент сети MeshCore на C под Win32. Один `noconnect.exe` без установщика,
 Electron, Qt и внешних runtime; статический CRT. Работает на **Windows 7 SP1 и новее (x86/x64)** по
 Wi-Fi (TCP) и USB/COM; Bluetooth LE — только на Windows 10/11 через помощник `noconnect-ble.exe`.
 
