@@ -1,0 +1,3 @@
+// The vector basemap travels inside the exe (RCDATA). A noconnect-vector.mcv file next to
+// the exe still wins, so the map can be replaced without a rebuild.
+MCV RCDATA "noconnect-vector.mcv"

@@ -1,0 +1,58 @@
+; MeshCore hub: one client socket, several companion nodes.
+; Fallback config: copy to hub.ini next to noconnect.exe (used only when hubnodes= is empty).
+; Normally the node list and layer options live in noconnect.ini (hubnodes=, hubid=, huback=,
+; hubsend=, hubchan=, hubchanvia=) or in Settings -> Hub of the client.
+; Full docs: docs/HUB.md (in the repo: hub/README.md).
+;
+; listen   - where the client connects (noconnect.ini: host=<host>, port=<port>)
+; primary  - the node whose identity the client sees; everything the client sends goes
+;            there. If it dies the hub switches to another node and the client reconnects.
+; node     - Name@address, one line per node. Transports can be mixed:
+;              Name@192.168.1.50:5000   TCP (Wi-Fi companion)
+;              Name@COM6                 USB serial companion, 115200 8N1
+;              Name@127.0.0.1:5099       BLE through noconnect-ble.exe (start it first)
+;            The name is only for the log and the client's "via" tag.
+
+listen=127.0.0.1:5098
+primary=Node_B
+
+node=Node_B@192.168.1.50:5000
+node=Node_A@192.168.1.51:5000
+; node=Node_C@COM6
+; node=Node_D@127.0.0.1:5099
+
+; log file next to the exe
+log=hub.log
+
+; identity=1 (default 0): optional hub identity layer, the same switch as hubid=1
+; in noconnect.ini but for the hub.ini fallback. Keeps the primary node's private
+; key in RAM only (never on disk or in the log; wiped on disconnect or primary
+; change) and passively recovers direct messages seen early in the radio RX log
+; of any hub node. Needs firmware that allows private key export; if the node
+; refuses or ignores the request the hub works as usual.
+identity=0
+
+; ack=1 (default 0, needs identity=1): answer a recovered echo with an early ACK
+; via CMD_SEND_RAW_PACKET on the primary node (contact route if known, else flood).
+; This transmits on air; off unless explicitly enabled. Verified in a real-node test.
+ack=0
+
+; send=1 (default 0, needs identity=1): send plain text DMs as the main identity
+; through any capable node by building the raw TXT_MSG packet in the hub; falls back
+; to the standard companion send on refusal/timeout/oversized route. Mock-tested only.
+send=0
+
+; chanraw=1 (default 0): send channel messages (CMD_SEND_CHANNEL_TXT) as raw GRP_TXT
+; flood packets with 2-byte path hashes. Primary-stream messages always carry the
+; primary node's name (the hub's one identity); the radio with the best average RX SNR
+; (>= 10 frames; wins when the primary has no 10-frame history yet, else needs >= 1.5 dB
+; over the primary) transmits through the channel PSK
+; cached from CHANNEL_INFO (RAM only). Falls back to the standard companion send when
+; the slot is unknown, the text is too long for one raw packet or the node refuses
+; CMD_SEND_RAW_PACKET. Verified on real air (authored Node_A, transmitted via Node_B).
+chanraw=0
+
+; chanvia=Name (default empty = auto): force raw channel messages through this
+; hub node instead of the best average RX SNR choice. Unavailable nodes fall back
+; to auto. Same as hubchanvia= in noconnect.ini.
+; chanvia=Node_B
