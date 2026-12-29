@@ -155,11 +155,11 @@ body.lb-open{overflow:hidden}
               <p>Runs without installation on Windows 7 SP1 and later (x86/x64).</p>
               <p class="small">Transports: Wi-Fi, USB, Bluetooth*</p>
               <div class="actions">
-                  <a class="btn primary" id="dl-main" href="https://github.com/mitarsis/No-Connect/releases/latest">Download free</a>
+                  <a class="btn primary" id="dl-main" href="https://github.com/mitarsis/No-Connect/releases/latest/download/noconnect.exe">Download free</a>
                   <a class="btn" href="https://github.com/mitarsis/No-Connect">Source code on GitHub</a>
               </div>
-              <div class="release-note" id="relmeta">Free, MIT license. Archive about 12 MB.</div>
-              <p class="small" style="margin-top:10px">* Bluetooth LE needs Windows 10/11 and a BLE 4.2+ adapter (the bridge is built into the client; no separate file is needed).</p>
+              <div class="release-note" id="relmeta">Free, MIT license. One file, about 13 MB.</div>
+              <p class="small" style="margin-top:10px">* Bluetooth LE needs Windows 10/11 and a BLE 4.2+ adapter.</p>
           </div>
           <div>
               <div class="shot"><img class="zoom" src="../assets/demo-main.gif" alt="No Connect window: conversation tabs and settings" title="Click to enlarge" width="960" height="600" loading="eager"></div>
@@ -179,7 +179,7 @@ body.lb-open{overflow:hidden}
           </div>
           <div class="feature">
               <h3>Merging what all your nodes hear</h3>
-              <p>Antennas can be placed in different spots within range. The built-in hub connects them and merges the stream. Contacts and channels are combined, messages are not duplicated, and TCP, COM and BLE transports can be mixed. The primary node is used for sending.</p>
+              <p>Several companion nodes can sit in different places and hear different traffic. The built-in hub connects them at once over TCP, COM or BLE and merges the stream: contacts and channels are combined, duplicate messages are dropped, and each header shows which node received it. Sending goes through the primary node; if it drops out, the hub switches to another one.</p>
           </div>
           <div class="feature">
               <h3>Pictures in chat</h3>
@@ -205,18 +205,18 @@ body.lb-open{overflow:hidden}
       <h2 id="download">Download</h2>
       <div class="box download">
           <div>
-              <h3>Windows archive</h3>
-              <p>The archive contains the client <code>noconnect.exe</code>, a sample settings file, README in Russian and English, and documentation in the <code>docs</code> folder (in Russian). Unpack it into any folder and run the client. Settings and data are stored next to the program.</p>
+              <h3>Windows client</h3>
+              <p>Download <code>noconnect.exe</code> and run it — no installation needed; settings and data stay next to the program. A sample settings file, README and documentation in the <code>docs</code> folder (in Russian) are in the release archive.</p>
               <div class="actions" style="margin:10px 0 6px">
-                  <a class="btn primary" id="dl-zip" href="https://github.com/mitarsis/No-Connect/releases/latest">Download latest version</a>
-                  <a class="btn" id="dl-page" href="https://github.com/mitarsis/No-Connect/releases/latest">Releases and checksums</a>
+                  <a class="btn primary" id="dl-exe" href="https://github.com/mitarsis/No-Connect/releases/latest/download/noconnect.exe">Download latest version</a>
+                  <a class="btn" id="dl-page" href="https://github.com/mitarsis/No-Connect/releases">Releases, archive and checksums</a>
               </div>
-              <p class="req"><b>System requirements:</b> Windows 7 SP1, 8 / 8.1, 10 or 11 (x86/x64). Wi-Fi (TCP) and USB/COM work on all supported systems. Bluetooth LE is Windows 10/11 only, with a BLE 4.2+ adapter (the bridge is built into <code>noconnect.exe</code>).</p>
+              <p class="req"><b>System requirements:</b> Windows 7 SP1, 8 / 8.1, 10 or 11 (x86/x64). Wi-Fi (TCP) and USB/COM work on all supported systems. Bluetooth LE is Windows 10/11 only, with a BLE 4.2+ adapter.</p>
               <p class="req"><b>Node firmware:</b> MeshCore companion, protocol code 3 or newer (firmware 1.12+, tested on 1.18.x). Stock repeater, room server and sensor are not supported as the main node — USB/COM console only.</p>
               <p class="req">This is an early beta (0.2.x): the interface and local file format may still change.</p>
           </div>
           <div>
-              <b style="font-size:13px">What is in the archive</b>
+              <b style="font-size:13px">In the release</b>
               <ul>
                   <li><code>noconnect.exe</code> — the client</li>
                   <li><code>README.md</code>, <code>README.en.md</code></li>
@@ -268,7 +268,7 @@ body.lb-open{overflow:hidden}
   var ver = document.getElementById('ver');
   var meta = document.getElementById('relmeta');
   var dlMain = document.getElementById('dl-main');
-  var dlZip = document.getElementById('dl-zip');
+  var dlExe = document.getElementById('dl-exe');
   var dlPage = document.getElementById('dl-page');
   if (window.fetch) {
     fetch(api, {headers: {'Accept': 'application/vnd.github+json'}}).then(function(r){
@@ -285,18 +285,19 @@ body.lb-open{overflow:hidden}
         if (/\.zip$/i.test(n)) zip = assets[i];
         if (/^noconnect\.exe$/i.test(n)) exe = assets[i];
       }
-      if (zip && zip.browser_download_url) {
-        dlZip.href = zip.browser_download_url;
-        dlZip.textContent = 'Download ' + zip.name;
-        dlMain.href = zip.browser_download_url;
-      } else if (exe && exe.browser_download_url) {
+      if (exe && exe.browser_download_url) {
+        dlExe.href = exe.browser_download_url;
+        dlExe.textContent = 'Download ' + exe.name;
         dlMain.href = exe.browser_download_url;
+      } else if (zip && zip.browser_download_url) {
+        dlExe.href = zip.browser_download_url;
+        dlMain.href = zip.browser_download_url;
       }
       if (rel.html_url) dlPage.href = rel.html_url;
       if (rel.published_at) {
         var d = new Date(rel.published_at);
         var ds = ('0' + d.getDate()).slice(-2) + '.' + ('0' + (d.getMonth() + 1)).slice(-2) + '.' + d.getFullYear();
-        var size = zip && zip.size ? ' Archive ' + (Math.round(zip.size / 1048576 * 10) / 10) + ' MB.' : '';
+        var size = exe && exe.size ? ' File ' + (Math.round(exe.size / 1048576 * 10) / 10) + ' MB.' : '';
         meta.textContent = 'Release ' + tag + ' · ' + ds + '.' + size + ' Free, MIT license.';
       }
     }).catch(function(){});

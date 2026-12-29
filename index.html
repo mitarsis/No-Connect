@@ -155,11 +155,11 @@ body.lb-open{overflow:hidden}
               <p>Работает без установки на Windows 7 SP1 и новее (x86/x64).</p>
               <p class="small">Транспорты: Wi-Fi, USB, Bluetooth*</p>
               <div class="actions">
-                  <a class="btn primary" id="dl-main" href="https://github.com/mitarsis/No-Connect/releases/latest">Скачать бесплатно</a>
+                  <a class="btn primary" id="dl-main" href="https://github.com/mitarsis/No-Connect/releases/latest/download/noconnect.exe">Скачать бесплатно</a>
                   <a class="btn" href="https://github.com/mitarsis/No-Connect">Исходный код на GitHub</a>
               </div>
-              <div class="release-note" id="relmeta">Бесплатно, лицензия MIT. Архив около 12 МБ.</div>
-              <p class="small" style="margin-top:10px">* Для Bluetooth LE нужны Windows 10/11 и адаптер BLE 4.2+ (мост встроен в клиент, отдельный файл не нужен).</p>
+              <div class="release-note" id="relmeta">Бесплатно, лицензия MIT. Один файл, около 13 МБ.</div>
+              <p class="small" style="margin-top:10px">* Для Bluetooth LE нужны Windows 10/11 и адаптер BLE 4.2+.</p>
           </div>
           <div>
               <div class="shot"><img class="zoom" src="assets/demo-main.gif" alt="Окно No Connect: вкладки переписок и настройки" title="Нажмите, чтобы увеличить" width="960" height="600" loading="eager"></div>
@@ -179,7 +179,7 @@ body.lb-open{overflow:hidden}
           </div>
           <div class="feature">
               <h3>Объединение принятого всеми вашими нодами</h3>
-              <p>Антенны могут стоять в разных местах в пределах досягаемости. Встроенный хаб подключает их и собирает общий поток. Контакты и каналы объединяются, сообщения не дублируются, транспорты TCP, COM и BLE можно смешивать. Для отправки назначается главная нода.</p>
+              <p>Несколько companion-нод могут стоять в разных местах и слышать разное. Встроенный хаб подключает их одновременно по TCP, COM или BLE и собирает общий поток: контакты и каналы объединяются, одинаковые сообщения не дублируются, в заголовке видно, через какую ноду пришло сообщение. Отправка идёт через главную ноду; если она пропала, хаб переключается на другую.</p>
           </div>
           <div class="feature">
               <h3>Картинки в чате</h3>
@@ -205,18 +205,18 @@ body.lb-open{overflow:hidden}
       <h2 id="download">Скачать</h2>
       <div class="box download">
           <div>
-              <h3>Архив для Windows</h3>
-              <p>В архиве клиент <code>noconnect.exe</code>, пример настроек, README на русском и английском и документация в папке <code>docs</code> (на русском). Распакуйте архив в любую папку и запустите клиент. Настройки и данные хранятся рядом с программой.</p>
+              <h3>Клиент для Windows</h3>
+              <p>Скачайте <code>noconnect.exe</code> и запустите — установка не нужна, настройки и данные хранятся рядом с программой. Пример настроек, README и документация в папке <code>docs</code> (на русском) лежат в архиве релиза.</p>
               <div class="actions" style="margin:10px 0 6px">
-                  <a class="btn primary" id="dl-zip" href="https://github.com/mitarsis/No-Connect/releases/latest">Скачать последнюю версию</a>
-                  <a class="btn" id="dl-page" href="https://github.com/mitarsis/No-Connect/releases/latest">Релизы и контрольные суммы</a>
+                  <a class="btn primary" id="dl-exe" href="https://github.com/mitarsis/No-Connect/releases/latest/download/noconnect.exe">Скачать последнюю версию</a>
+                  <a class="btn" id="dl-page" href="https://github.com/mitarsis/No-Connect/releases">Релизы, архив и контрольные суммы</a>
               </div>
-              <p class="req"><b>Системные требования:</b> Windows 7 SP1, 8 / 8.1, 10 или 11 (x86/x64). Wi-Fi (TCP) и USB/COM работают на всех поддерживаемых системах. Bluetooth LE — только Windows 10/11 и адаптер BLE 4.2+ (мост встроен в <code>noconnect.exe</code>).</p>
+              <p class="req"><b>Системные требования:</b> Windows 7 SP1, 8 / 8.1, 10 или 11 (x86/x64). Wi-Fi (TCP) и USB/COM работают на всех поддерживаемых системах. Bluetooth LE — только Windows 10/11 и адаптер BLE 4.2+.</p>
               <p class="req"><b>Прошивка узла:</b> MeshCore companion, протокол от кода 3 (прошивка 1.12+, проверено на 1.18.x). Repeater, room server и sensor как основная нода не поддерживаются — только консоль по USB/COM.</p>
               <p class="req">Это ранняя бета (0.2.x): интерфейс и формат локальных файлов ещё могут меняться.</p>
           </div>
           <div>
-              <b style="font-size:13px">Что в архиве</b>
+              <b style="font-size:13px">В релизе</b>
               <ul>
                   <li><code>noconnect.exe</code> — клиент</li>
                   <li><code>README.md</code>, <code>README.en.md</code></li>
@@ -268,7 +268,7 @@ body.lb-open{overflow:hidden}
   var ver = document.getElementById('ver');
   var meta = document.getElementById('relmeta');
   var dlMain = document.getElementById('dl-main');
-  var dlZip = document.getElementById('dl-zip');
+  var dlExe = document.getElementById('dl-exe');
   var dlPage = document.getElementById('dl-page');
   if (window.fetch) {
     fetch(api, {headers: {'Accept': 'application/vnd.github+json'}}).then(function(r){
@@ -285,18 +285,19 @@ body.lb-open{overflow:hidden}
         if (/\.zip$/i.test(n)) zip = assets[i];
         if (/^noconnect\.exe$/i.test(n)) exe = assets[i];
       }
-      if (zip && zip.browser_download_url) {
-        dlZip.href = zip.browser_download_url;
-        dlZip.textContent = 'Скачать ' + zip.name;
-        dlMain.href = zip.browser_download_url;
-      } else if (exe && exe.browser_download_url) {
+      if (exe && exe.browser_download_url) {
+        dlExe.href = exe.browser_download_url;
+        dlExe.textContent = 'Скачать ' + exe.name;
         dlMain.href = exe.browser_download_url;
+      } else if (zip && zip.browser_download_url) {
+        dlExe.href = zip.browser_download_url;
+        dlMain.href = zip.browser_download_url;
       }
       if (rel.html_url) dlPage.href = rel.html_url;
       if (rel.published_at) {
         var d = new Date(rel.published_at);
         var ds = ('0' + d.getDate()).slice(-2) + '.' + ('0' + (d.getMonth() + 1)).slice(-2) + '.' + d.getFullYear();
-        var size = zip && zip.size ? ' Архив ' + (Math.round(zip.size / 1048576 * 10) / 10) + ' МБ.' : '';
+        var size = exe && exe.size ? ' Файл ' + (Math.round(exe.size / 1048576 * 10) / 10) + ' МБ.' : '';
         meta.textContent = 'Релиз ' + tag + ' от ' + ds + '.' + size + ' Бесплатно, лицензия MIT.';
       }
     }).catch(function(){});
