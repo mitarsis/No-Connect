@@ -25,8 +25,7 @@
 
 **No Connect** is a MeshCore client written in pure C against Win32. One `noconnect.exe` with no
 installer, Electron, Qt or external runtime (static CRT). Runs on **Windows 7 SP1 and later (x86/x64)**
-over Wi-Fi (TCP) and USB/COM; Bluetooth LE is Windows 10/11 only and built into the client
-(no separate helper exe).
+over Wi-Fi (TCP) and USB/COM; Bluetooth LE is Windows 10/11 only.
 
 ## How it works
 
@@ -96,7 +95,7 @@ computer ── USB/COM · TCP · BLE ── companion node ── radio ── 
 Ready-to-run builds are in **[Releases](https://github.com/mitarsis/No-Connect/releases/latest)**:
 
 - **`NoConnect-0.2.1-beta-win32.zip`** — the client, sample settings, README and `docs`;
-- client only — `noconnect.exe`: Bluetooth LE on Windows 10/11 is built in, no separate helper is needed.
+- client only — `noconnect.exe`: Bluetooth LE is available on Windows 10/11.
 
 No installation: unpack into any folder and run `noconnect.exe` (settings and data stay beside it).
 
@@ -119,7 +118,7 @@ No installation: unpack into any folder and run `noconnect.exe` (settings and da
 - [`docs/HUB.md`](docs/HUB.md) — built-in hub: several nodes, failover, identity layer and raw modes, "Hub node channels", protocol and limits.
 - [`docs/ROOM.md`](docs/ROOM.md) — rooms: login, owner panel, permissions, CLI.
 - [`docs/REPEATER.md`](docs/REPEATER.md) — repeaters: card, actions, settings, radio, CLI.
-- [`docs/BLE.md`](docs/BLE.md) — Bluetooth LE: requirements, setup, built-in bridge.
+- [`docs/BLE.md`](docs/BLE.md) — Bluetooth LE: requirements, setup, diagnostics.
 - [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) — build and checks.
 - [`THIRD-PARTY.md`](THIRD-PARTY.md) — Twemoji licence.
 
@@ -128,7 +127,7 @@ All docs except this README are in Russian.
 ## Compatibility and limitations
 
 - **OS:** Windows 7 SP1, 8/8.1, 10, 11 (x86/x64). TCP and USB/COM everywhere; BLE only on Windows
-  10/11 with a BLE 4.2+ adapter (the bridge is built into `noconnect.exe`).
+  10/11 with a BLE 4.2+ adapter.
 - **Companion node firmware:** MeshCore **companion** (e.g. `companion_radio`), protocol code 3 or
   newer (firmware 1.12+, tested on 1.18.x). Stock repeater / room server / sensor are not supported as
   the main node — they are reachable only through the console over USB/COM. Model, firmware and
@@ -160,7 +159,7 @@ MSVC x86 build in one command from the “x86 Native Tools Command Prompt for VS
 build-gui-msvc.bat
 ```
 
-The BLE bridge is built together with the client (`ble/ble_bridge.cpp`); the optional diagnostic helper is `ble\build-ble.bat` (not shipped). Protocol tests — `dev\harness\build-proto-test.bat`. Architecture,
+Bluetooth LE lives in the client (`ble/ble_bridge.cpp`). Protocol tests — `dev\harness\build-proto-test.bat`. Architecture,
 source rules and the check list are in [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) (Russian).
 
 ## Support

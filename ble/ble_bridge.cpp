@@ -1,4 +1,4 @@
-// Built-in Bluetooth LE bridge for the MeshCore Windows client.
+// Bluetooth LE bridge for the MeshCore Windows client.
 //
 // The node exposes the Nordic UART Service (NUS):
 //   6E400001-B5A3-F393-E0A9-E50E24DCCA9E  service
@@ -872,7 +872,7 @@ static void bridge_worker(std::shared_ptr<bridge> b)
     } catch (...) {
         log_line(&b->sink, "ble error: unknown failure");
     }
-    /* No uninit_apartment here: the helper process never called it either, and WinRT
+    /* No uninit_apartment here: WinRT
        threadpool callbacks may still be in flight when the worker ends. */
     b->running.store(false);
 }

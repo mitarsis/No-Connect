@@ -10,7 +10,7 @@
 ; node     - Name@address, one line per node. Transports can be mixed:
 ;              Name@192.168.1.50:5000   TCP (Wi-Fi companion)
 ;              Name@COM6                 USB serial companion, 115200 8N1
-;              Name@127.0.0.1:5099       BLE through noconnect-ble.exe (start it first)
+;              Name@BLE:MeshCore-XXXX    Bluetooth LE (Windows 10/11)
 ;            The name is only for the log and the client's "via" tag.
 
 listen=127.0.0.1:5098
@@ -19,7 +19,7 @@ primary=Node_B
 node=Node_B@192.168.1.50:5000
 node=Node_A@192.168.1.51:5000
 ; node=Node_C@COM6
-; node=Node_D@127.0.0.1:5099
+; node=Node_D@BLE:MeshCore-XXXX
 
 ; log file next to the exe
 log=hub.log

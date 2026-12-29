@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
-"""Bluetooth node in a mixed hub: BLE primary + TCP secondary, helper death and come-back.
+"""Bluetooth node in a mixed hub: BLE primary + TCP secondary, link death and come-back.
 
-Uses only the fake BLE helper and local mock companions (no radio, no air):
+Uses only the test BLE stand-in and local mock companions (no radio, no air):
   phase A: hubnodes=Ble A@BLE:F09E9E769F71,Tcp B@127.0.0.1:<port>; both nodes answer,
            the client handshakes through the BLE primary;
-  phase B: kill the BLE helper process: the hub notices the closed link, keeps the
-           client session (fails over to TCP after 10 s), respawns a fresh helper on a
+  phase B: kill the BLE link process: the hub notices the closed link, keeps the
+           client session (fails over to TCP after 10 s), respawns a fresh link on a
            new free port and reconnects the BLE node; the returned secondary is asked
            for its channels again;
-  phase C: a helper that never prints listening (stuck BLE link) does not kill the hub,
+  phase C: a stand-in that never prints listening (stuck BLE link) does not kill the hub,
            and tray exit still terminates it.
 """
 import ctypes
@@ -152,7 +152,7 @@ def close_client(proc):
         proc.kill()
 
 
-def helper_pids(fake_log):
+def link_pids(fake_log):
     out = []
     for line in read_text(fake_log).splitlines():
         if " start --connect " in line:
@@ -178,8 +178,8 @@ def phase_ab():
     hub_log = os.path.join(RUN, "hub.log")
     fake_log = os.path.join(RUN, "fake_ble.log")
     env = dict(os.environ)
-    env["MESHCORE_BLE_EXE"] = '"%s" "%s"' % (sys.executable,
-                                             os.path.join(HERE, "fake_ble_helper.py"))
+    env["MESHCORE_BLE_CMD"] = '"%s" "%s"' % (sys.executable,
+                                             os.path.join(HERE, "fake_ble_link.py"))
     env["MESHCORE_FAKE_BLE_BACKEND"] = "127.0.0.1:%d" % mble
     env["MESHCORE_FAKE_BLE_LOG"] = fake_log
     env.pop("MESHCORE_FAKE_BLE_NO_LISTEN", None)
@@ -192,7 +192,7 @@ def phase_ab():
     try:
         ok &= check("A: hub starts with BLE + TCP nodes", wait_for(
             lambda: "hub: 2 node(s): 0=Ble A, 1=Tcp B" in read_text(gui_log), 20))
-        ok &= check("A: BLE node links through its helper", wait_for(
+        ok &= check("A: BLE node links through the stand-in", wait_for(
             lambda: ("node 'Ble A' connected (BLE %s via 127.0.0.1:" % BLE_ADDR)
             in read_text(hub_log), 15))
         ok &= check("A: BLE node reports its name", wait_for(
@@ -211,9 +211,9 @@ def phase_ab():
         ok &= check("A: client sees both nodes in the hub list",
                     "hub: 2 node(s): 0=Ble A, 1=Tcp B" in read_text(gui_log))
 
-        pids = helper_pids(fake_log)
+        pids = link_pids(fake_log)
         old_pid = pids[-1] if pids else 0
-        ok &= check("A: one fake helper process is alive", old_pid > 0 and pid_alive(old_pid),
+        ok &= check("A: one stand-in process is alive", old_pid > 0 and pid_alive(old_pid),
                     "pid=%d" % old_pid)
         mark_hub = len(read_text(hub_log))
         mark_gui = len(read_text(gui_log))
@@ -221,10 +221,10 @@ def phase_ab():
         # enough for the 10 s primary timeout, so the hub must fail over to TCP
         kill_pid(old_pid)
         stop_mock(mb)
-        ok &= check("B: hub notices the BLE helper link closed", wait_for(
+        ok &= check("B: hub notices the BLE link closed", wait_for(
             lambda: "node 'Ble A' closed the link" in read_text(hub_log)[mark_hub:], 10))
-        ok &= check("B: hub respawns noconnect-ble.exe", wait_for(
-            lambda: read_text(hub_log)[mark_hub:].count("starting noconnect-ble.exe") >= 1, 12))
+        ok &= check("B: hub respawns the BLE link", wait_for(
+            lambda: read_text(hub_log)[mark_hub:].count("starting the BLE link") >= 1, 12))
         ok &= check("B: hub fails over to the TCP primary", wait_for(
             lambda: "hub: primary is 'Tcp B'" in read_text(gui_log)[mark_gui:], 25))
         mark_fail = len(read_text(gui_log))
@@ -232,15 +232,15 @@ def phase_ab():
         ok &= check("B: client reconnects and handshakes the TCP node", wait_for(
             lambda: "handshake ok, node name: Mock TCP" in read_text(gui_log)[mark_gui:],
             25), read_text(gui_log)[mark_gui:][-220:])
-        ok &= check("B: hub stays up through repeated helper retries",
+        ok &= check("B: hub stays up through repeated link retries",
                     client.poll() is None and "hub: stopped" not in read_text(hub_log))
-        ok &= check("B: dead radio helpers are reaped (no leaked processes)",
-                    all(not pid_alive(x) or x == (helper_pids(fake_log) or [0])[-1]
-                        for x in helper_pids(fake_log)), "pids=%s" % (helper_pids(fake_log),))
-        # the radio comes back: a fresh helper must dial it and the client must resume
+        ok &= check("B: dead radio stand-ins are reaped (no leaked processes)",
+                    all(not pid_alive(x) or x == (link_pids(fake_log) or [0])[-1]
+                        for x in link_pids(fake_log)), "pids=%s" % (link_pids(fake_log),))
+        # the radio comes back: a fresh link must dial it and the client must resume
         mb, ob = start_mock(mble, "Mock BLE")
         time.sleep(0.5)
-        ok &= check("B: BLE node comes back over a fresh helper", wait_for(
+        ok &= check("B: BLE node comes back over a fresh link", wait_for(
             lambda: "node 'Ble A' (BLE %s) says its name is 'Mock BLE'" % BLE_ADDR
             in read_text(hub_log)[mark_fail_hub:], 25),
             read_text(hub_log)[mark_fail_hub:][-200:])
@@ -251,9 +251,9 @@ def phase_ab():
             lambda: "Ble A' has" in read_text(gui_log)[mark_fail:] or
                     "channels: asking 'Ble A'" in read_text(gui_log)[mark_fail:], 5) and
             "hub: primary is 'Ble A'" not in read_text(gui_log)[mark_fail:])
-        ok &= check("B: new helper process is alive on the restored link",
-                    bool(helper_pids(fake_log)) and pid_alive(helper_pids(fake_log)[-1]),
-                    "pids=%s" % (helper_pids(fake_log),))
+        ok &= check("B: new stand-in process is alive on the restored link",
+                    bool(link_pids(fake_log)) and pid_alive(link_pids(fake_log)[-1]),
+                    "pids=%s" % (link_pids(fake_log),))
         # Each hub handshake asks both nodes for device info/scope; the hub refuses those
         # non-chat frames on a secondary by design (up to 4 per handshake). Count only after
         # the failover handshake (mark_fail) so a startup timing race cannot trip the check.
@@ -265,8 +265,8 @@ def phase_ab():
         close_client(client)
         ok &= check("A/B: hub stopped", wait_for(
             lambda: "hub: stopped" in read_text(hub_log), 8))
-        pids = helper_pids(fake_log)
-        ok &= check("A/B: every helper process is gone",
+        pids = link_pids(fake_log)
+        ok &= check("A/B: every stand-in process is gone",
                     all(not pid_alive(x) for x in pids), "pids=%s" % (pids,))
         stop_mock(mb)
         stop_mock(mt)
@@ -285,25 +285,25 @@ def phase_c():
     hub_log = os.path.join(RUN_C, "hub.log")
     fake_log = os.path.join(RUN_C, "fake_ble.log")
     env = dict(os.environ)
-    env["MESHCORE_BLE_EXE"] = '"%s" "%s"' % (sys.executable,
-                                             os.path.join(HERE, "fake_ble_helper.py"))
+    env["MESHCORE_BLE_CMD"] = '"%s" "%s"' % (sys.executable,
+                                             os.path.join(HERE, "fake_ble_link.py"))
     env["MESHCORE_FAKE_BLE_BACKEND"] = "127.0.0.1:%d" % free_port()
     env["MESHCORE_FAKE_BLE_LOG"] = fake_log
     env["MESHCORE_FAKE_BLE_NO_LISTEN"] = "1"
     client = subprocess.Popen([os.path.join(RUN_C, "noconnect.exe"), "--allow-multi"],
                               cwd=RUN_C, env=env)
     try:
-        ok &= check("C: hub starts with a stuck BLE helper", wait_for(
+        ok &= check("C: hub starts with a stuck BLE link", wait_for(
             lambda: "hub: listening on 127.0.0.1:%d, 1 node(s)" % hub in read_text(hub_log), 15))
-        ok &= check("C: helper spawned and bound without listening", wait_for(
-            lambda: len(helper_pids(fake_log)) >= 1 and "listening port=" in read_text(fake_log), 10))
+        ok &= check("C: stand-in spawned and bound without listening", wait_for(
+            lambda: len(link_pids(fake_log)) >= 1 and "listening port=" in read_text(fake_log), 10))
         time.sleep(2.0)
-        ok &= check("C: hub does not dial before the helper says listening",
+        ok &= check("C: hub does not dial before the link says listening",
                     "connected (BLE " not in read_text(hub_log))
         ok &= check("C: hub and client stay alive", client.poll() is None and
                     "hub: stopped" not in read_text(hub_log))
-        pids = helper_pids(fake_log)
-        ok &= check("C: stuck helper is alive while the hub waits",
+        pids = link_pids(fake_log)
+        ok &= check("C: stuck stand-in is alive while the hub waits",
                     bool(pids) and pid_alive(pids[-1]), "pids=%s" % (pids,))
         hw = find_window("MeshCoreMainW", client.pid)
         ok &= check("C: main window found for the tray exit", bool(hw))
@@ -313,11 +313,11 @@ def phase_c():
             lambda: client.poll() is not None, 12))
         ok &= check("C: hub stopped", wait_for(
             lambda: "hub: stopped" in read_text(hub_log), 8))
-        ok &= check("C: stuck helper is terminated on exit", wait_for(
+        ok &= check("C: stuck stand-in is terminated on exit", wait_for(
             lambda: all(not pid_alive(x) for x in pids), 8), "pids=%s" % (pids,))
     finally:
         close_client(client)
-        kill_pid((helper_pids(fake_log) or [0])[-1])
+        kill_pid((link_pids(fake_log) or [0])[-1])
     return ok
 
 

@@ -1,19 +1,12 @@
 # -*- coding: utf-8 -*-
-"""Firmware checklist for a MeshCore companion over serial, TCP or BLE.
+"""Firmware checklist for a MeshCore companion over serial or TCP.
 
     python dev/harness/fw_checklist.py --port COM6 [--reset] [--burst]
     python dev/harness/fw_checklist.py --tcp HOST:PORT [--burst]
-    python dev/harness/fw_checklist.py --ble TARGET [--pin 123456]
-                                       [--ble-helper PATH] [--burst]
 
 Transports:
   --port COMx     serial COM port (pyserial required); --reset pulses DTR/RTS
   --tcp HOST:PORT direct TCP to a WiFi/TCP companion (default port 5000)
-  --ble TARGET    Bluetooth LE companion via the noconnect-ble.exe helper
-                  (TARGET is the device name or MAC; default PIN 123456; the helper
-                  is taken from --ble-helper, MESHCORE_BLE_EXE, or noconnect-ble.exe
-                  next to the client exe; it is started on a free local TCP port and
-                  bridges that socket to the BLE NUS link)
 
 Runs the transport-agnostic compatibility scenario against a real node with read-only /
 local commands only (no radio TX):
@@ -27,13 +20,12 @@ import argparse
 import os
 import socket
 import struct
-import subprocess
 import sys
 import time
 
 try:
     import serial
-except ImportError:  # TCP and BLE runs do not need pyserial
+except ImportError:  # TCP runs do not need pyserial
     serial = None
 
 
@@ -250,117 +242,6 @@ class TcpLink(_BufferedLink):
         return out
 
 
-def _default_ble_helper():
-    env = os.environ.get("MESHCORE_BLE_EXE")
-    if env and os.path.exists(env):
-        return env
-    root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-    p = os.path.join(root, "noconnect-ble.exe")
-    return p if os.path.exists(p) else "noconnect-ble.exe"
-
-
-class BleLink(_BufferedLink):
-    kind = "ble"
-    reopen_label = "reopen ble without reset -> SELF_INFO"
-    can_reset = False
-
-    def __init__(self, target, pin="123456", helper=None):
-        _BufferedLink.__init__(self)
-        self.target = target
-        self.pin = pin
-        self.helper = helper or _default_ble_helper()
-        self.proc = None
-        self.sock = None
-
-    def open(self):
-        self.close()
-        if not os.path.exists(self.helper) and os.sep in self.helper:
-            raise RuntimeError("BLE helper not found: %s" % self.helper)
-        # A just-closed link can leave the peripheral busy for several seconds:
-        # the helper then exits before it opens its local port, so retry it a while.
-        last = ""
-        for attempt in range(6):
-            s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-            s.bind(("127.0.0.1", 0))
-            port = s.getsockname()[1]
-            s.close()
-            try:
-                self.proc = subprocess.Popen(
-                    [self.helper, "--connect", self.target, "--pin", self.pin, "--port", str(port)],
-                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            except OSError as e:
-                raise RuntimeError("cannot start BLE helper %s: %s" % (self.helper, e))
-            t0 = time.time()
-            while time.time() - t0 < 35.0:
-                try:
-                    self.sock = socket.create_connection(("127.0.0.1", port), timeout=1)
-                    self.sock.settimeout(0.02)
-                    break
-                except OSError:
-                    if self.proc.poll() is not None and time.time() - t0 > 1.0:
-                        break
-                    time.sleep(0.2)
-            if self.sock:
-                break
-            code = self.proc.poll()
-            self.close()
-            last = "exit=%s" % code
-            if attempt < 5:
-                time.sleep(3.0)
-        if not self.sock:
-            raise RuntimeError("BLE helper did not come up for %s after 6 tries (helper=%s, %s; check the target and PIN)"
-                               % (self.target, self.helper, last))
-        self.buf.clear()
-        time.sleep(0.3)
-
-    def close(self):
-        try:
-            if self.sock:
-                self.sock.close()
-        except Exception:
-            pass
-        self.sock = None
-        if self.proc:
-            try:
-                self.proc.terminate()
-                self.proc.wait(timeout=3)
-            except Exception:
-                try:
-                    self.proc.kill()
-                except Exception:
-                    pass
-            self.proc = None
-
-    def send(self, body):
-        self.sock.sendall(frame(body))
-
-    def send_raw(self, blob):
-        self.sock.sendall(blob)
-
-    def pump(self, sec, stop=None):
-        t0 = time.time()
-        out = []
-        while time.time() - t0 < sec:
-            try:
-                c = self.sock.recv(4096)
-            except socket.timeout:
-                if stop and stop(out):
-                    return out
-                time.sleep(0.002)
-                continue
-            except OSError:
-                return out
-            if not c:
-                if stop and stop(out):
-                    return out
-                time.sleep(0.002)
-                continue
-            self._drain(c, out)
-            if stop and stop(out):
-                return out
-        return out
-
-
 def make_link(args):
     if args.port:
         if args.reset:
@@ -374,9 +255,7 @@ def make_link(args):
             raise SystemExit("--tcp wants HOST:PORT")
         host, port = hp.rsplit(":", 1)
         return TcpLink(host, int(port))
-    if args.ble:
-        return BleLink(args.ble, args.pin, args.ble_helper)
-    raise SystemExit("choose --port, --tcp or --ble")
+    raise SystemExit("choose --port or --tcp")
 
 
 def handshake(lk, tries=8):
@@ -406,9 +285,6 @@ def main():
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--port", help="serial COM port, e.g. COM6")
     g.add_argument("--tcp", help="TCP node HOST:PORT, e.g. 192.168.1.50:5000")
-    g.add_argument("--ble", help="BLE device name or MAC (starts the noconnect-ble.exe helper)")
-    ap.add_argument("--pin", default="123456", help="BLE pairing PIN (default 123456)")
-    ap.add_argument("--ble-helper", default=None, help="path to noconnect-ble.exe")
     ap.add_argument("--reset", action="store_true", help="DTR/RTS reset pulse before the run (--port only)")
     ap.add_argument("--burst", action="store_true")
     args = ap.parse_args()
@@ -515,9 +391,8 @@ def main():
             check("EXPORT_PRIVATE_KEY -> pubkey", False, "no PRIVATE_KEY frame")
 
         # reopen the link without a reset
-        kind = lk.kind
         lk.close()
-        time.sleep(3.0 if kind == "ble" else 0.6)
+        time.sleep(0.6)
         lk = make_link(args)
         lk.open()
         si2 = handshake(lk)
@@ -536,7 +411,7 @@ def main():
             if not handshake(lk):
                 handshake(lk)
             if lk.kind != "serial":
-                time.sleep(2.0)     # let a fresh TCP/BLE link settle before the burst
+                time.sleep(2.0)     # let a fresh TCP link settle before the burst
             blob = b"".join(frame(bytes([0x1F, i])) for i in range(40))
             lk.send_raw(blob)
             t0 = time.time()

@@ -1,7 +1,7 @@
 #ifndef BLE_BRIDGE_H
 #define BLE_BRIDGE_H
 
-/* Built-in Bluetooth LE bridge (C ABI for noconnect.c and mc_hub.c).
+/* Bluetooth LE bridge (C ABI for noconnect.c and mc_hub.c).
    The bridge runs in this process: C++/WinRT GATT NUS <-> 127.0.0.1:<port>
    with the usual 0x3C/0x3E framing. WinRT is loaded lazily, so the exe still
    starts on Windows 7; ble_bridge_supported() is 0 there. */

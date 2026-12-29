@@ -52,7 +52,7 @@
 #define HUB_WHY_TIMEOUT  1   /* TCP connect timed out: no answer from the host */
 #define HUB_WHY_REFUSED  2   /* connect failed immediately: port closed or busy */
 #define HUB_WHY_NO_SELF  3   /* connected, but no APP_START / SELF_INFO in time */
-#define HUB_WHY_HELPER   4   /* BLE bridge missing, failed or exited */
+#define HUB_WHY_BLE      4   /* BLE bridge missing, failed or exited */
 #define HUB_WHY_PIN      5   /* BLE pairing failed / PIN needed */
 #define HUB_WHY_COM      6   /* COM port could not be opened */
 #define HUB_WHY_DNS      7   /* host name did not resolve */
@@ -229,13 +229,13 @@ typedef struct {
     char    ch_name[HUB_CHANS][33];
     unsigned char self[176];/* the SELF_INFO it answered the handshake with */
     int     self_n;
-    /* BLE node: the hub starts the built-in bridge (or MESHCORE_BLE_EXE) for it and
-       talks TCP to 127.0.0.1:<port> */
+    /* BLE node: the hub starts the bridge for it and talks TCP to 127.0.0.1:<port>.
+       A dev-only test override (MESHCORE_BLE_CMD) runs a stand-in process instead. */
     int     is_ble;
     char    ble_target[64]; /* device name or address given after BLE: in hubnodes */
-    void   *ble_bridge;     /* built-in bridge handle, NULL when the external helper is used */
+    void   *ble_bridge;     /* bridge handle, NULL when the test stand-in is used */
     HANDLE  ble_proc;
-    HANDLE  ble_pipe;       /* external helper stdout: status lines ("listening <port>") */
+    HANDLE  ble_pipe;       /* test stand-in stdout: status lines ("listening <port>") */
     int     ble_listening;
     int     ble_port;       /* local TCP port picked for the bridge */
     char    ble_line[256];
@@ -256,8 +256,8 @@ static int      g_nodes = 0;
 static int      g_primary = 0;
 
 /* "up" means the node answered APP_START with SELF_INFO, not merely that a TCP or
-   BLE-helper socket was accepted: a helper that dials the radio, accepts the hub and
-   dies a tick later must not reset the primary-down timer or show as online. */
+   BLE socket was accepted: a link that accepts the hub and dies a tick later must not
+   reset the primary-down timer or show as online. */
 static int node_up(const node_t *nd) { return nd && nd->state == 2 && nd->hs_ok; }
 static DWORD now_ms(void);
 /* drop expired "client asked this node" expectations before looking for room */
@@ -2186,11 +2186,11 @@ static void node_note_down(int i, const char *why, unsigned char code)
 
 static void node_close(int i);
 
-/* ---------- BLE nodes: the built-in bridge (or an external helper via MESHCORE_BLE_EXE) ----------
+/* ---------- BLE nodes: the bridge (or a test stand-in via MESHCORE_BLE_CMD) ----------
    The bridge connects a MeshCore BLE companion to 127.0.0.1:<port> with the same 0x3C/0x3E
    framing as a TCP companion, so the socket code works unchanged once it prints "listening
-   <port>". MESHCORE_BLE_EXE is for the tests (a value with arguments is allowed, e.g.
-   "python.exe fake_helper.py"). */
+   <port>". MESHCORE_BLE_CMD is a dev-only test override (a value with arguments is
+   allowed, e.g. "python.exe fake_ble_link.py"). */
 static int g_hub_dev_env = 0;   /* set by the client only when --allow-multi is on */
 
 void hub_set_dev_env(int on) { g_hub_dev_env = on ? 1 : 0; }
@@ -2200,7 +2200,7 @@ static int hub_ble_prefix(WCHAR *out, int cap)
     WCHAR env[1024];
     DWORD n;
     if (!g_hub_dev_env) return 0;
-    n = GetEnvironmentVariableW(L"MESHCORE_BLE_EXE", env, 1024);
+    n = GetEnvironmentVariableW(L"MESHCORE_BLE_CMD", env, 1024);
     if (n > 0 && n < 1024) {
         wcsncpy(out, env, (size_t)cap - 1);
         out[cap - 1] = 0;
@@ -2245,7 +2245,7 @@ static int hub_ble_spawn(int i)
         nd->ble_bridge = ble_bridge_start(nd->ble_target,
             nd->ble_pin[0] ? nd->ble_pin : "123456", 0, NULL, NULL);
         if (!nd->ble_bridge) {
-            logf_("node '%s': cannot start the built-in Bluetooth LE bridge", nd->name);
+            logf_("node '%s': cannot start the Bluetooth LE bridge", nd->name);
             return 0;
         }
         nd->ble_listening = 0;
@@ -2253,7 +2253,7 @@ static int hub_ble_spawn(int i)
         nd->ble_port = 0;
         strcpy(nd->host, "127.0.0.1");
         nd->port = 0;
-        logf_("node '%s': starting built-in Bluetooth LE for '%s' (local port auto)",
+        logf_("node '%s': starting Bluetooth LE for '%s' (local port auto)",
               nd->name, nd->ble_target);
         return 1;
     }
@@ -2274,7 +2274,7 @@ static int hub_ble_spawn(int i)
     si.hStdError = wr;
     memset(&pi, 0, sizeof(pi));
     if (!CreateProcessW(NULL, cmd, NULL, NULL, TRUE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi)) {
-        logf_("node '%s': cannot start noconnect-ble.exe (err=%u)", nd->name, (unsigned)GetLastError());
+        logf_("node '%s': cannot start the BLE link (err=%u)", nd->name, (unsigned)GetLastError());
         CloseHandle(rd);
         CloseHandle(wr);
         return 0;
@@ -2288,7 +2288,7 @@ static int hub_ble_spawn(int i)
     nd->ble_port = port;
     strcpy(nd->host, "127.0.0.1");
     nd->port = port;
-    logf_("node '%s': starting noconnect-ble.exe for '%s' (local port %d)", nd->name, nd->ble_target, port);
+    logf_("node '%s': starting the BLE link for '%s' (local port %d)", nd->name, nd->ble_target, port);
     return 1;
 }
 
@@ -2315,9 +2315,9 @@ static void hub_ble_line(node_t *nd, char *line)
                strstr(line, "no PIN given")) {
         nd->reason = HUB_WHY_PIN;
     } else if (strstr(line, "ble error:") && nd->reason == HUB_WHY_NONE) {
-        nd->reason = HUB_WHY_HELPER;
+        nd->reason = HUB_WHY_BLE;
     }
-    logf_("node '%s' ble-helper: %s", nd->name, line);
+    logf_("node '%s' ble: %s", nd->name, line);
 }
 
 static void hub_ble_poll(int i)
@@ -2330,7 +2330,7 @@ static void hub_ble_poll(int i)
             hub_ble_line(nd, tmp);
         if (nd->state != 2 && !ble_bridge_running(nd->ble_bridge)) {
             logf_("node '%s': Bluetooth LE bridge exited", nd->name);
-            if (nd->reason != HUB_WHY_PIN) nd->reason = HUB_WHY_HELPER;
+            if (nd->reason != HUB_WHY_PIN) nd->reason = HUB_WHY_BLE;
             node_close(i);
         }
         return;
@@ -2340,8 +2340,8 @@ static void hub_ble_poll(int i)
         WaitForSingleObject(nd->ble_proc, 0) == WAIT_OBJECT_0) {
         DWORD code = 0;
         GetExitCodeProcess(nd->ble_proc, &code);
-        logf_("node '%s': noconnect-ble.exe exited (code %lu)", nd->name, (unsigned long)code);
-        if (nd->reason != HUB_WHY_PIN) nd->reason = HUB_WHY_HELPER;
+        logf_("node '%s': BLE link exited (code %lu)", nd->name, (unsigned long)code);
+        if (nd->reason != HUB_WHY_PIN) nd->reason = HUB_WHY_BLE;
         node_close(i);
         return;
     }
@@ -2378,7 +2378,7 @@ static void node_close(int i)
     g_node[i].raw_unsupported = 0;
     memset(g_node[i].ch_ok, 0, sizeof(g_node[i].ch_ok));
     memset(g_node[i].ch_sec, 0, sizeof(g_node[i].ch_sec));
-    /* stop the helper before closing the socket: otherwise it may see the EOF, reconnect
+    /* stop the BLE link before closing the socket: otherwise it may see the EOF, reconnect
        the radio link or finish its exit log while the hub is already on its way out */
     if (g_node[i].is_ble) {
         if (g_node[i].ble_bridge) {
@@ -2420,10 +2420,10 @@ static void node_close(int i)
         const char *why = was == 1 ? "connect timed out" : "connect failed";
         DWORD wait = RETRY_MS;
         if (was == 1) {
-            if (keep == HUB_WHY_HELPER) { why = "BLE helper exited"; wait = 2000; }
+            if (keep == HUB_WHY_BLE) { why = "BLE link exited"; wait = 2000; }
             else if (keep == HUB_WHY_PIN) { why = "BLE pairing failed (check the PIN)"; }
             else if (keep != HUB_WHY_PIN) g_node[i].reason = HUB_WHY_TIMEOUT;
-        } else if (keep != HUB_WHY_HELPER && keep != HUB_WHY_PIN &&
+        } else if (keep != HUB_WHY_BLE && keep != HUB_WHY_PIN &&
                    keep != HUB_WHY_COM && keep != HUB_WHY_DNS && keep != HUB_WHY_OTHER) {
             g_node[i].reason = HUB_WHY_REFUSED;
         }
@@ -2516,13 +2516,13 @@ static void node_try_connect(int i)
     if (nd->is_ble) {
         if (!nd->ble_bridge && !nd->ble_proc) {
             if (!hub_ble_spawn(i)) {
-                node_note_down(i, "cannot start the BLE bridge", HUB_WHY_HELPER);
+                node_note_down(i, "cannot start the BLE bridge", HUB_WHY_BLE);
                 nd->t_retry = now_ms() + RETRY_MS;
                 return;
             }
             nd->state = 1;
-            nd->reason = HUB_WHY_HELPER;      /* no bridge/link yet; cleared on listening */
-            nd->t_retry = now_ms() + 12000;   /* the helper scan can take a few seconds */
+            nd->reason = HUB_WHY_BLE;      /* no bridge/link yet; cleared on listening */
+            nd->t_retry = now_ms() + 12000;   /* the BLE scan can take a few seconds */
             return;
         }
         if (!nd->ble_listening) { nd->state = 1; return; }
@@ -3285,9 +3285,9 @@ static int hub_common(HANDLE ready)
         }
         for (i = 0; i < g_nodes; i++) {
             node_t *nd = &g_node[i];
-            if (nd->is_ble) hub_ble_poll(i);                  /* helper status lines */
+            if (nd->is_ble) hub_ble_poll(i);                  /* BLE status lines */
         }
-        for (i = 0; i < g_nodes; i++) {                       /* helper is listening: TCP to it */
+        for (i = 0; i < g_nodes; i++) {                       /* BLE link is listening: TCP to it */
             node_t *nd = &g_node[i];
             if (nd->is_ble && nd->state == 1 && nd->s == INVALID_SOCKET &&
                 (nd->ble_proc || nd->ble_bridge) && nd->ble_listening)

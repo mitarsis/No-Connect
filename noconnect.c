@@ -483,7 +483,7 @@ static const struct { const WCHAR *ru, *en; } g_tr[] = {
     { L"\u041d\u0430\u0439\u0434\u0435\u043d\u043e \u0443\u0437\u043b\u043e\u0432: %d, \u043d\u043e \u0432\u0441\u0435 \u0443\u0436\u0435 \u0432 \u0441\u043f\u0438\u0441\u043a\u0435 \u0438\u043b\u0438 \u0441\u043f\u0438\u0441\u043e\u043a \u043f\u043e\u043b\u043e\u043d.", L"Found nodes: %d, but all are already in the list or the list is full." },
     { L"\u0430\u0434\u0440\u0435\u0441 BLE", L"BLE address" },
     { L"\u041d\u0430\u0439\u0442\u0438 BLE\u2026", L"Find BLE\u2026" },
-    { L"\u043f\u043e\u0438\u0441\u043a \u0438\u0434\u0451\u0442 \u0447\u0435\u0440\u0435\u0437 \u0432\u0441\u0442\u0440\u043e\u0435\u043d\u043d\u044b\u0439 Bluetooth LE (Windows 10/11); \u043a\u043b\u0438\u043a \u043f\u043e \u0441\u0442\u0440\u043e\u043a\u0435 \u043f\u043e\u0434\u0441\u0442\u0430\u0432\u0438\u0442 \u0438\u043c\u044f \u0438 \u0430\u0434\u0440\u0435\u0441. PIN \u043f\u043e \u0443\u043c\u043e\u043b\u0447\u0430\u043d\u0438\u044e 123456.", L"the scan uses the built-in Bluetooth LE (Windows 10/11); click a row to fill name and address. PIN is 123456 by default." },
+    { L"\u043f\u043e\u0438\u0441\u043a \u0438\u0434\u0451\u0442 \u0447\u0435\u0440\u0435\u0437 Bluetooth LE (Windows 10/11); \u043a\u043b\u0438\u043a \u043f\u043e \u0441\u0442\u0440\u043e\u043a\u0435 \u043f\u043e\u0434\u0441\u0442\u0430\u0432\u0438\u0442 \u0438\u043c\u044f \u0438 \u0430\u0434\u0440\u0435\u0441. PIN \u043f\u043e \u0443\u043c\u043e\u043b\u0447\u0430\u043d\u0438\u044e 123456.", L"the scan uses Bluetooth LE (Windows 10/11); click a row to fill name and address. PIN is 123456 by default." },
     { L"\u043f\u043e\u0438\u0441\u043a \u0443\u0436\u0435 \u0438\u0434\u0451\u0442", L"a scan is already running" },
     { L"\u0438\u0449\u0443 BLE-\u0443\u0441\u0442\u0440\u043e\u0439\u0441\u0442\u0432\u0430\u2026", L"searching for BLE devices\u2026" },
     { L"\u0432\u044b\u0431\u0435\u0440\u0438\u0442\u0435 BLE-\u0443\u0441\u0442\u0440\u043e\u0439\u0441\u0442\u0432\u043e \u0438\u043b\u0438 \u0432\u043f\u0438\u0448\u0438\u0442\u0435 \u0435\u0433\u043e \u0430\u0434\u0440\u0435\u0441", L"choose a BLE device or type its address" },
@@ -504,7 +504,7 @@ static const struct { const WCHAR *ru, *en; } g_tr[] = {
     { L"\u043d\u0435\u0442 \u043e\u0442\u0432\u0435\u0442\u0430 \u043f\u043e \u0441\u0435\u0442\u0438", L"no network reply" },
     { L"\u043f\u043e\u0440\u0442 \u0437\u0430\u043a\u0440\u044b\u0442 \u0438\u043b\u0438 \u0437\u0430\u043d\u044f\u0442", L"port closed or busy" },
     { L"\u043d\u0435 \u043f\u0440\u043e\u0448\u043b\u043e \u0440\u0443\u043a\u043e\u043f\u043e\u0436\u0430\u0442\u0438\u0435", L"handshake failed" },
-    { L"BLE-\u043f\u043e\u043c\u043e\u0449\u043d\u0438\u043a \u043d\u0435 \u0437\u0430\u043f\u0443\u0441\u0442\u0438\u043b\u0441\u044f", L"BLE helper did not start" },
+    { L"Bluetooth LE \u043d\u0435 \u0437\u0430\u043f\u0443\u0441\u0442\u0438\u043b\u0441\u044f", L"Bluetooth LE did not start" },
     { L"\u041f\u0440\u043e\u0432\u0435\u0440\u0438\u0442\u044c \u043e\u0431\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u044f", L"Check for updates" },
     { L"\u041e\u0431\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u0435", L"Update" },
     { L"\u0414\u043e\u0441\u0442\u0443\u043f\u043d\u0430 \u043d\u043e\u0432\u0430\u044f \u0432\u0435\u0440\u0441\u0438\u044f No Connect: %s (\u0443 \u0432\u0430\u0441 %s).\n\n\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u0441\u0442\u0440\u0430\u043d\u0438\u0446\u0443 \u0437\u0430\u0433\u0440\u0443\u0437\u043a\u0438?", L"A new No Connect version is available: %s (you have %s).\n\nOpen the download page?" },
@@ -1620,7 +1620,7 @@ static const struct { const WCHAR *ru, *en; } g_tr[] = {
     { L"\u0423\u0434\u0430\u043b\u0438\u0442\u044c \u0432\u044b\u0431\u0440\u0430\u043d\u043d\u043e\u0435 \u043f\u0440\u0430\u0432\u0438\u043b\u043e", L"Delete the selected rule" },
     { L"\u041f\u0440\u044f\u0442\u0430\u0442\u044c \u043a\u0430\u043d\u0430\u043b\u044b, \u043a\u0440\u043e\u043c\u0435 \u043e\u0431\u0440\u0430\u0449\u0435\u043d\u0438\u0439 \u043a \u0432\u0430\u043c", L"Hide channels except lines that name you" },
     { L"\u041d\u0435 \u0437\u0432\u0443\u0447\u0430\u0442\u044c \u0438 \u043d\u0435 \u0432\u0441\u043f\u043b\u044b\u0432\u0430\u0442\u044c \u0432 \u0443\u043a\u0430\u0437\u0430\u043d\u043d\u043e\u0435 \u0432\u0440\u0435\u043c\u044f", L"No sound or popups during this time" },
-    { L"\u043f\u043e Bluetooth LE (\u0432\u0441\u0442\u0440\u043e\u0435\u043d\u043d\u044b\u0439, Windows 10/11)", L"over Bluetooth LE (helper, Windows 10/11)" },
+    { L"\u043f\u043e Bluetooth LE (Windows 10/11)", L"over Bluetooth LE (Windows 10/11)" },
     { L"\u043f\u043e Bluetooth LE (\u043d\u0435\u0434\u043e\u0441\u0442\u0443\u043f\u043d\u043e: \u043d\u0443\u0436\u0435\u043d Windows 10/11)", L"over Bluetooth LE (disabled: needs Windows 10/11)" },
     { L"Bluetooth LE \u043d\u0435\u0434\u043e\u0441\u0442\u0443\u043f\u0435\u043d: \u043d\u0443\u0436\u0435\u043d Windows 10/11", L"Bluetooth LE is unavailable: Windows 10/11 needed" },
     { L"\u0443\u0441\u0442\u0440\u043e\u0439\u0441\u0442\u0432\u043e", L"device" },
@@ -1786,7 +1786,7 @@ static const struct { const WCHAR *ru, *en; } g_tr[] = {
     { L"\u0417\u0430\u0431\u044b\u0442\u044c \u00ab%s\u00bb (%s)?\n\u0423\u0437\u0435\u043b \u0443\u0439\u0434\u0451\u0442 \u0438\u0437 \u0441\u043f\u0438\u0441\u043a\u0430 \u0445\u0430\u0431\u0430, \u0445\u0430\u0431 \u043f\u0435\u0440\u0435\u0437\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u0441\u044f.", L"Forget \u00ab%s\u00bb (%s)?\nIt leaves the hub's node list and the hub restarts." },
     { L"\u0423\u0437\u043b\u043e\u0432 \u043f\u043e\u043a\u0430 \u043d\u0435\u0442 \u2014 \u043d\u0430\u0436\u043c\u0438\u0442\u0435 \u00ab\u0414\u043e\u0431\u0430\u0432\u0438\u0442\u044c \u0443\u0437\u0435\u043b\u2026\u00bb", L"No nodes yet \u2014 press Add node\u2026" },
     { L"\u041f\u043e\u0441\u043c\u043e\u0442\u0440\u0435\u0442\u044c, \u043a\u0442\u043e \u043e\u0442\u0432\u0435\u0447\u0430\u0435\u0442 \u043d\u0430 \u043f\u043e\u0440\u0442 \u0438\u0437 \u043f\u043e\u043b\u044f \u00ab\u041f\u043e\u0440\u0442\u00bb \u0432 \u043b\u043e\u043a\u0430\u043b\u044c\u043d\u044b\u0445 \u043f\u043e\u0434\u0441\u0435\u0442\u044f\u0445 /24 \u0438 \u043f\u043e\u0434\u0441\u0442\u0430\u0432\u0438\u0442\u044c \u043d\u0430\u0439\u0434\u0435\u043d\u043d\u044b\u0439 \u0430\u0434\u0440\u0435\u0441", L"See who answers on the port from the Port field in the local /24 subnets and fill in the found address" },
-    { L"\u0422\u0440\u0430\u043d\u0441\u043f\u043e\u0440\u0442 Bluetooth LE: \u0432\u0441\u0442\u0440\u043e\u0435\u043d\u043d\u044b\u0439 \u043c\u043e\u0441\u0442 \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0430\u0435\u0442 \u0443\u0437\u0435\u043b \u043f\u043e BLE (\u0441\u0435\u0440\u0432\u0438\u0441 NUS) \u0438 \u043e\u0442\u0434\u0430\u0451\u0442 \u043f\u043e\u0442\u043e\u043a \u043d\u0430 127.0.0.1. \u041d\u0443\u0436\u0435\u043d Windows 10 \u0438\u043b\u0438 \u043d\u043e\u0432\u0435\u0435: \u0432 Windows 7 \u0441\u0442\u0435\u043a\u0430 BLE \u043d\u0435\u0442.", L"Bluetooth LE transport: the built-in bridge connects the node over BLE (NUS service) and serves the stream on 127.0.0.1. Needs Windows 10 or newer: Windows 7 has no BLE stack." },
+    { L"\u0422\u0440\u0430\u043d\u0441\u043f\u043e\u0440\u0442 Bluetooth LE: \u043c\u043e\u0441\u0442 \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0430\u0435\u0442 \u0443\u0437\u0435\u043b \u043f\u043e BLE (\u0441\u0435\u0440\u0432\u0438\u0441 NUS) \u0438 \u043e\u0442\u0434\u0430\u0451\u0442 \u043f\u043e\u0442\u043e\u043a \u043d\u0430 127.0.0.1. \u041d\u0443\u0436\u0435\u043d Windows 10 \u0438\u043b\u0438 \u043d\u043e\u0432\u0435\u0435: \u0432 Windows 7 \u0441\u0442\u0435\u043a\u0430 BLE \u043d\u0435\u0442.", L"Bluetooth LE transport: the bridge connects the node over BLE (NUS service) and serves the stream on 127.0.0.1. Needs Windows 10 or newer: Windows 7 has no BLE stack." },
     { L"\u0418\u043c\u044f \u0438\u0437 \u044d\u0444\u0438\u0440\u0430 (MeshCore-XXXX) \u0438\u043b\u0438 \u0430\u0434\u0440\u0435\u0441 \u0432\u0438\u0434\u0430 AABBCCDDEEFF. \u041a\u043d\u043e\u043f\u043a\u0430 \u041d\u0430\u0439\u0442\u0438 \u0441\u043a\u0430\u043d\u0438\u0440\u0443\u0435\u0442 \u044d\u0444\u0438\u0440 7 \u0441\u0435\u043a\u0443\u043d\u0434, \u043d\u0430\u0439\u0434\u0435\u043d\u043d\u044b\u0435 \u0443\u0441\u0442\u0440\u043e\u0439\u0441\u0442\u0432\u0430 \u043f\u0438\u0448\u0443\u0442\u0441\u044f \u0432 \u043b\u043e\u0433, \u043f\u0435\u0440\u0432\u043e\u0435 \u043f\u043e\u0434\u0441\u0442\u0430\u0432\u043b\u044f\u0435\u0442\u0441\u044f \u0432 \u043f\u043e\u043b\u0435.", L"Name heard on the air (MeshCore-XXXX) or an address like AABBCCDDEEFF. The Find button scans the air for 7 seconds, found devices go to the log, the first one fills the field." },
     { L"PIN \u0443\u0437\u043b\u0430 \u0434\u043b\u044f \u0441\u043e\u043f\u0440\u044f\u0436\u0435\u043d\u0438\u044f (ble.pin \u043f\u0440\u043e\u0448\u0438\u0432\u043a\u0438), \u043f\u043e \u0443\u043c\u043e\u043b\u0447\u0430\u043d\u0438\u044e 123456. Windows \u0441\u043f\u0440\u043e\u0441\u0438\u0442 \u0435\u0433\u043e \u043e\u0434\u0438\u043d \u0440\u0430\u0437 \u043f\u0440\u0438 \u043f\u0435\u0440\u0432\u043e\u0439 \u043f\u0430\u0440\u0435.", L"Node PIN for pairing (firmware ble.pin), 123456 by default. Windows asks for it once at the first pairing." },
     { L"\u041f\u043e\u0438\u0441\u043a \u0443\u0437\u043b\u043e\u0432 \u043f\u043e Bluetooth LE: 7 \u0441\u0435\u043a\u0443\u043d\u0434 \u044d\u0444\u0438\u0440\u0430, \u0440\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442 \u0432 \u043b\u043e\u0433.", L"Search for nodes over Bluetooth LE: 7 seconds of air, the result goes to the log." },
@@ -2332,7 +2332,7 @@ static int request_contacts(int incremental);
 #define ID_SET_RADIO_READ  1046
 #define ID_SET_RADIO_REVERT 1047
 #define ID_SET_RADIO_REPEAT 1066
-/* Bluetooth LE row (page 0): a helper exe bridges BLE to a local TCP port */
+/* Bluetooth LE row (page 0): the bridge connects BLE and exposes a local TCP port */
 #define ID_SET_BLE        1102
 #define ID_SET_BLE_DEV    1111
 #define ID_SET_BLE_PIN    1112
@@ -3604,8 +3604,9 @@ static void input_count_update(HWND input)
 }
 
 static int      g_use_com = 0;        /* 1 = talk over a COM port instead of TCP */
-/* Bluetooth LE: the built-in bridge (or MESHCORE_BLE_EXE) owns the radio and exposes a
-   local TCP port with the usual 0x3C framing, so the rest of the client does not care */
+/* Bluetooth LE: the bridge owns the radio and exposes a local TCP port with the usual
+   0x3C framing, so the rest of the client does not care. MESHCORE_BLE_CMD is a dev-only
+   test override that runs a stand-in process instead of the bridge. */
 static int      g_use_ble = 0;
 static char     g_ble_dev[64] = "";        /* advertised name or 12-hex address */
 static char     g_ble_pin[16] = "123456";
@@ -3616,7 +3617,7 @@ static HANDLE   g_ble_pipe = INVALID_HANDLE_VALUE;
 static volatile int g_ble_reader_stop = 0;
 static volatile LONG g_ble_listening = 0;
 static volatile LONG g_ble_scan_busy = 0;
-static int g_ble_pending = 0;   /* the helper is starting; the tick connects when it listens */
+static int g_ble_pending = 0;   /* the bridge is starting; the tick connects when it listens */
 static char     g_ble_scan[4096] = "";
 static char     g_com_name[16] = "COM3";
 static char     g_node_name[33] = "";
@@ -3708,7 +3709,7 @@ static int        g_quiet_on = 0;      /* quiet hours: no sound, no flash, no to
 static int        g_quiet_from = 23 * 60, g_quiet_to = 7 * 60;   /* minutes of the day */
 static void       rules_window(void);  /* forward: the Actions menu opens it */
 static void       first_run_show(void); /* forward: shown once, after the main window */
-static int        ble_helper_available(void); /* forward: BLE helper check for the ini */
+static int        ble_avail(void);            /* forward: BLE availability check for the ini */
 static void       upd_start(int manual);     /* forward: update check from menu/startup */
 static void       first_run_scan_done(void *r);
 static HWND       g_first_win;
@@ -5775,7 +5776,7 @@ static int      g_click_test_ci = -1;
 static int      g_click_test_tabs = 0;
 static int      g_mb_autoclose = 0;   /* dev flag --msgbox-test: the dialog closes itself */
 static int      g_allow_multi = 0;    /* dev flag --allow-multi: skip the single-instance exit */
-void hub_set_dev_env(int on);         /* mc_hub.c: allow MESHCORE_BLE_EXE only in dev mode */
+void hub_set_dev_env(int on);         /* mc_hub.c: dev-only test transport override */
 static char     g_open_name[32] = ""; /* dev flag --open=<name|prefix>: open that contact */
 static int      g_open_done = 0;
 static HFONT    g_font_notif = NULL;
@@ -17729,7 +17730,7 @@ static void room_pwd_set(const unsigned char *pub, const char *pwd)
 }
 
 /* Bluetooth LE needs the Windows Runtime GATT client: Windows 7 has no BLE stack at all,
-   and Windows 8.0 has no GATT client either (8.1+ and 10 do). The helper is WinRT, so on
+   and Windows 8.0 has no GATT client either (8.1+ and 10 do). The bridge is WinRT, so on
    7 it cannot even start; the row is disabled there and an ini copied from a Win10 machine
    falls back to TCP instead of hanging in a transport that cannot work. */
 static int os_ble_supported(void)
@@ -17808,7 +17809,7 @@ static void node_mark(const char *host, int port, int ok)
     }
 }
 static void try_connect(HWND hwnd);
-static void ble_helper_stop(void);
+static void ble_stop(void);
 
 /* the list is what the person saved, not where the client once wandered: a node that was
    tried once, reflashed or renamed has no business staying in the menu by itself */
@@ -18154,7 +18155,7 @@ static void node_switch_target(const char *name, const char *host, int port, int
         g_host = g_host_buf;
         g_port = port;
     }
-    if (was_ble) ble_helper_stop();
+    if (was_ble) ble_stop();
     save_my_contacts();
     nodes_menu_fill();
     if (use_com)
@@ -18200,7 +18201,7 @@ static void load_my_contacts(void)
             if (g_use_ble && !os_ble_supported()) {
                 g_use_ble = 0;
                 log_msg("conn: useble=1 ignored - Bluetooth LE needs Windows 10/11, this system has no BLE stack");
-            } else if (g_use_ble && !ble_helper_available()) {
+            } else if (g_use_ble && !ble_avail()) {
                 g_use_ble = 0;
                 log_msg("conn: useble=1 ignored - Bluetooth LE is unavailable");
             } else log_msg("conn: useble=%d", g_use_ble);
@@ -32786,13 +32787,13 @@ static void conn_finish(void);
    loading there). The bridge is a C++ module compiled into this exe (ble/ble_bridge.cpp):
    it loads Windows Runtime lazily and bridges the Nordic UART Service to
    127.0.0.1:<port> with the usual 0x3C framing. Here we only start it and copy its status
-   lines into our log. MESHCORE_BLE_EXE still points at an external helper (tests). */
+   lines into our log. MESHCORE_BLE_CMD (dev mode only) points at a stand-in for tests. */
 static int ble_cmd_prefix(WCHAR *out, int cap)
 {
     WCHAR env[1024];
     DWORD n;
     if (!g_allow_multi) return 0;   /* test seam: only with --allow-multi */
-    n = GetEnvironmentVariableW(L"MESHCORE_BLE_EXE", env, 1024);
+    n = GetEnvironmentVariableW(L"MESHCORE_BLE_CMD", env, 1024);
     if (n > 0 && n < 1024) {
         wcsncpy(out, env, (size_t)cap - 1);
         out[cap - 1] = 0;
@@ -32801,8 +32802,8 @@ static int ble_cmd_prefix(WCHAR *out, int cap)
     return 0;
 }
 
-/* BLE is available on Windows 10/11 (built-in bridge) or with MESHCORE_BLE_EXE. */
-static int ble_helper_available(void)
+/* BLE is available on Windows 10/11 with the bridge, or through the test override. */
+static int ble_avail(void)
 {
     WCHAR tmp[1024];
     if (ble_cmd_prefix(tmp, 1024)) return 1;
@@ -32811,7 +32812,7 @@ static int ble_helper_available(void)
 
 static int ble_usable(void)
 {
-    return os_ble_supported() && ble_helper_available();
+    return os_ble_supported() && ble_avail();
 }
 
 static void ble_bridge_log_cb(const char *line, void *ctx)
@@ -32821,7 +32822,7 @@ static void ble_bridge_log_cb(const char *line, void *ctx)
         InterlockedExchange(&g_ble_listening, 1);
         if (g_hwndMain) PostMessageW(g_hwndMain, WM_APP + 103, 0, 0);
     }
-    if (line[0]) log_msg("ble-helper: %s", line);
+    if (line[0]) log_msg("ble: %s", line);
 }
 
 static DWORD WINAPI ble_reader_thread(LPVOID param)
@@ -32843,7 +32844,7 @@ static DWORD WINAPI ble_reader_thread(LPVOID param)
             l = strlen(buf);
             while (l && buf[l - 1] == '\r') buf[--l] = 0;
             if (strncmp(buf, "listening", 9) == 0) InterlockedExchange(&g_ble_listening, 1);
-            if (buf[0]) log_msg("ble-helper: %s", buf);
+            if (buf[0]) log_msg("ble: %s", buf);
             memmove(buf, nl + 1, strlen(nl + 1) + 1);
             used = (int)strlen(buf);
         }
@@ -32852,7 +32853,7 @@ static DWORD WINAPI ble_reader_thread(LPVOID param)
     return 0;
 }
 
-static void ble_helper_stop(void)
+static void ble_stop(void)
 {
     if (g_ble_bridge) {
         ble_bridge_stop(g_ble_bridge, 300);   /* short wait; a stuck WinRT call detaches safely */
@@ -32871,7 +32872,7 @@ static void ble_helper_stop(void)
     InterlockedExchange(&g_ble_listening, 0);
 }
 
-static int ble_helper_start(void)
+static int ble_start(void)
 {
     WCHAR prefix[1024], cmd[1400], wdev[160], wpin[64];
     SECURITY_ATTRIBUTES sa;
@@ -32881,11 +32882,11 @@ static int ble_helper_start(void)
 
     if (g_ble_bridge) {
         if (ble_bridge_running(g_ble_bridge)) return 1;
-        ble_helper_stop();
+        ble_stop();
     }
     if (g_ble_proc != INVALID_HANDLE_VALUE) {
         if (WaitForSingleObject(g_ble_proc, 0) == WAIT_TIMEOUT) return 1;   /* still alive */
-        ble_helper_stop();
+        ble_stop();
     }
     if (!g_ble_dev[0]) {
         log_msg("ble: no device chosen (Settings -> Connection -> Bluetooth LE)");
@@ -32899,7 +32900,7 @@ static int ble_helper_start(void)
         }
         g_ble_bridge = ble_bridge_start(g_ble_dev, g_ble_pin, g_ble_port, ble_bridge_log_cb, NULL);
         if (!g_ble_bridge) {
-            log_msg("ble: cannot start the built-in Bluetooth LE bridge");
+            log_msg("ble: cannot start the Bluetooth LE bridge");
             return 0;
         }
         log_msg("ble: Bluetooth LE bridge started for '%s' (local port %d)", g_ble_dev, g_ble_port);
@@ -32925,7 +32926,7 @@ static int ble_helper_start(void)
     si.hStdError = wr;
     memset(&pi, 0, sizeof(pi));
     if (!CreateProcessW(NULL, cmd, NULL, NULL, TRUE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi)) {
-        log_msg("ble: cannot start the helper (err=%u)", (unsigned)GetLastError());
+        log_msg("ble: cannot start the BLE link (err=%u)", (unsigned)GetLastError());
         CloseHandle(rd);
         CloseHandle(wr);
         return 0;
@@ -32936,7 +32937,7 @@ static int ble_helper_start(void)
     g_ble_pipe = rd;
     g_ble_reader_stop = 0;
     CloseHandle(CreateThread(NULL, 0, ble_reader_thread, NULL, 0, NULL));
-    log_msg("ble: helper started for '%s' (local port %d)", g_ble_dev, g_ble_port);
+    log_msg("ble: BLE link started for '%s' (local port %d)", g_ble_dev, g_ble_port);
     return 1;
 }
 
@@ -32954,8 +32955,8 @@ static void ble_scan_cb(const char *line, void *ctx)
     }
 }
 
-/* BLE scan for the given seconds; writes helper-style text lines ("device ...") into buf.
-   Uses the built-in scanner unless MESHCORE_BLE_EXE names an external helper. */
+/* BLE scan for the given seconds; writes text lines ("device ...") into buf.
+   Uses the BLE scanner unless the test override names a stand-in. */
 static void ble_scan_run(int seconds, char *buf, int cap)
 {
     WCHAR prefix[1024], cmd[1200];
@@ -32997,7 +32998,7 @@ static void ble_scan_run(int seconds, char *buf, int cap)
             } else {
                 CloseHandle(rd);
                 CloseHandle(wr);
-                snprintf(buf, (size_t)cap, "cannot start the helper\n");
+                snprintf(buf, (size_t)cap, "cannot start the BLE scanner\n");
             }
         } else {
             snprintf(buf, (size_t)cap, "cannot create a pipe\n");
@@ -33573,14 +33574,14 @@ static void try_connect(HWND hwnd)
         log_msg("ble: this Windows has no BLE stack, falling back to TCP/USB");
         g_use_ble = 0;
     }
-    if (g_use_ble && !ble_helper_available()) {
+    if (g_use_ble && !ble_avail()) {
         log_msg("ble: Bluetooth LE bridge is unavailable, falling back to TCP/USB");
         g_use_ble = 0;
     }
     memset(&sa, 0, sizeof(sa));
     sa.sin_family = AF_INET;
     if (g_use_ble) {
-        if (!ble_helper_start()) {
+        if (!ble_start()) {
             set_status(0, tr(L"\u041d\u0435 \u0432 \u0441\u0435\u0442\u0438"));
             return;
         }
@@ -33672,7 +33673,7 @@ static void usb_reset_node(void)
 static void tray_exit(void)
 {
     log_msg("tray: exit requested");
-    ble_helper_stop();
+    ble_stop();
     hub_stop();                     /* the embedded hub closes the node sessions */
     log_msg("tray: icon removed=%d", Shell_NotifyIconW(NIM_DELETE, &g_nid) != 0);
     DestroyWindow(g_hwndMain);
@@ -37475,7 +37476,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                                 g_switch_prev_host);
                     if (!g_use_com) node_mark(g_host, g_port, 0);   /* the menu shows "no answer" on it */
                     /* drop the stalled attempt before restoring the old endpoint */
-                    if (g_use_ble) ble_helper_stop();
+                    if (g_use_ble) ble_stop();
                     link_stop_ex(g_use_com, 600);
                     /* restore the whole way we were connected, not just host:port */
                     g_use_com = g_switch_prev_usecom;
@@ -39547,7 +39548,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     case WM_DESTROY:
         InterlockedExchange(&g_exiting, 1);
         link_stop(2000);
-        ble_helper_stop();
+        ble_stop();
         if (g_hub_thread) {          /* the embedded hub writes its own log and holds radios */
             hub_stop();
             if (WaitForSingleObject(g_hub_thread, 4000) == WAIT_OBJECT_0) {
@@ -40619,7 +40620,7 @@ static void addnode_ok(HWND h)
     if (tab == 2) {
         char bt[80];
         if (!ble_usable()) {
-            log_msg("addnode: refused: Bluetooth LE is unavailable (needs Windows 10/11 or MESHCORE_BLE_EXE)");
+            log_msg("addnode: refused: Bluetooth LE is unavailable (needs Windows 10/11)");
             addnode_error(h, tr(L"Bluetooth LE \u043d\u0435\u0434\u043e\u0441\u0442\u0443\u043f\u0435\u043d: \u043d\u0443\u0436\u0435\u043d Windows 10/11"));
             return;
         }
@@ -41154,7 +41155,7 @@ static void addnode_window(void)
                         24, 192, 420, 68, h, (HMENU)(INT_PTR)ID_ADD_BT_FOUND, NULL, NULL);
     if (c) SendMessageW(c, WM_SETFONT, (WPARAM)UI_FONT, TRUE);
     addnode_text(h, ID_ADD_NOTE_BT,
-                 tr(L"\u043f\u043e\u0438\u0441\u043a \u0438\u0434\u0451\u0442 \u0447\u0435\u0440\u0435\u0437 \u0432\u0441\u0442\u0440\u043e\u0435\u043d\u043d\u044b\u0439 Bluetooth LE (Windows 10/11); \u043a\u043b\u0438\u043a \u043f\u043e \u0441\u0442\u0440\u043e\u043a\u0435 \u043f\u043e\u0434\u0441\u0442\u0430\u0432\u0438\u0442 \u0438\u043c\u044f \u0438 \u0430\u0434\u0440\u0435\u0441. PIN \u043f\u043e \u0443\u043c\u043e\u043b\u0447\u0430\u043d\u0438\u044e 123456."),
+                 tr(L"\u043f\u043e\u0438\u0441\u043a \u0438\u0434\u0451\u0442 \u0447\u0435\u0440\u0435\u0437 Bluetooth LE (Windows 10/11); \u043a\u043b\u0438\u043a \u043f\u043e \u0441\u0442\u0440\u043e\u043a\u0435 \u043f\u043e\u0434\u0441\u0442\u0430\u0432\u0438\u0442 \u0438\u043c\u044f \u0438 \u0430\u0434\u0440\u0435\u0441. PIN \u043f\u043e \u0443\u043c\u043e\u043b\u0447\u0430\u043d\u0438\u044e 123456."),
                  24, 268, 420, 56, 0);
     /* status line under the frame and the two buttons */
     addnode_text(h, ID_ADD_ERR, L"", 16, 336, 436, 32, SS_LEFT);
@@ -41558,7 +41559,7 @@ static int g_known_n = 0;
 
 static int known_parse_target(const char *addr, char *host, int hcap, int *port, int *use_com);
 
-/* one row of the hub's node list -> g_known; direct mode skips BLE (no helper here) */
+/* one row of the hub's node list -> g_known; direct mode skips BLE here */
 static int known_add_hub_node(int i, int allow_ble)
 {
     char h[64];
@@ -41604,7 +41605,7 @@ static int known_has_com(const char *com)
 }
 
 /* "192.168.1.10[:5000]" or "COM8" from the hub's node list -> a direct switch target;
-   BLE needs the helper and stays in the Connection form (returns 0) */
+   BLE is configured in the Connection form instead (returns 0) */
 static int known_parse_target(const char *addr, char *host, int hcap, int *port, int *use_com)
 {
     char buf[80];
@@ -42016,7 +42017,7 @@ static void settings_fill(void)
         {
             int ble_os = os_ble_supported(), ble_ok = ble_usable();
             SetDlgItemTextW(g_hwndSettings, ID_SET_BLE,
-                ble_ok ? tr(L"\u043f\u043e Bluetooth LE (\u0432\u0441\u0442\u0440\u043e\u0435\u043d\u043d\u044b\u0439, Windows 10/11)")
+                ble_ok ? tr(L"\u043f\u043e Bluetooth LE (Windows 10/11)")
                 : (!ble_os ? tr(L"\u043f\u043e Bluetooth LE (\u043d\u0435\u0434\u043e\u0441\u0442\u0443\u043f\u043d\u043e: \u043d\u0443\u0436\u0435\u043d Windows 10/11)")
                            : tr(L"\u043f\u043e Bluetooth LE (\u043d\u0435\u0434\u043e\u0441\u0442\u0443\u043f\u043d\u043e: \u043d\u0443\u0436\u0435\u043d Windows 10/11)")));
             CheckDlgButton(g_hwndSettings, ID_SET_BLE,
@@ -42144,7 +42145,7 @@ static struct set_item { const WCHAR *txt; int id, x, y, w, h, cls, page, bh; } 
     { NULL, ID_SET_PORT, 496, 68, 60, 24, 2, 1, 0 },
     { L"\u0447\u0435\u0440\u0435\u0437 COM-\u043f\u043e\u0440\u0442 (\u044d\u043a\u0441\u043f.)", ID_SET_USECOM, 24, 102, 190, 20, 5, 1, 0 },
     { NULL, ID_SET_COM, 224, 100, 150, 180, 7, 1, 0 },
-    { L"\u043f\u043e Bluetooth LE (\u0432\u0441\u0442\u0440\u043e\u0435\u043d\u043d\u044b\u0439, Windows 10/11)", ID_SET_BLE, 24, 128, 380, 20, 5, 1, 0 },
+    { L"\u043f\u043e Bluetooth LE (Windows 10/11)", ID_SET_BLE, 24, 128, 380, 20, 5, 1, 0 },
     { L"\u0443\u0441\u0442\u0440\u043e\u0439\u0441\u0442\u0432\u043e", 0, 24, 162, 80, 16, 1, 1, 0 },
     { NULL, ID_SET_BLE_DEV, 112, 158, 316, 24, 2, 1, 0 },
     { L"\u041d\u0430\u0439\u0442\u0438", ID_SET_BLE_SCAN, 436, 157, 120, 26, 3, 1, 0 },
@@ -42316,7 +42317,7 @@ static const struct { int id; const WCHAR *hint; } g_set_hints[] = {
     { ID_SET_PORT, L"\u041f\u043e\u0440\u0442 TCP-\u0441\u0435\u0440\u0432\u0435\u0440\u0430 \u0443\u0437\u043b\u0430, \u043f\u043e \u0443\u043c\u043e\u043b\u0447\u0430\u043d\u0438\u044e 5000" },
     { ID_SET_USECOM, L"\u041f\u043e\u0441\u043b\u0435\u0434\u043e\u0432\u0430\u0442\u0435\u043b\u044c\u043d\u044b\u0439 \u0442\u0440\u0430\u043d\u0441\u043f\u043e\u0440\u0442 \u0432\u043c\u0435\u0441\u0442\u043e TCP" },
     { ID_SET_COM, L"COM-\u043f\u043e\u0440\u0442 \u0443\u0437\u043b\u0430; \u0441\u043f\u0438\u0441\u043e\u043a \u0441\u043e\u0431\u0440\u0430\u043d \u0438\u0437 \u0441\u0438\u0441\u0442\u0435\u043c\u044b" },
-    { ID_SET_BLE, L"\u0422\u0440\u0430\u043d\u0441\u043f\u043e\u0440\u0442 Bluetooth LE: \u0432\u0441\u0442\u0440\u043e\u0435\u043d\u043d\u044b\u0439 \u043c\u043e\u0441\u0442 \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0430\u0435\u0442 \u0443\u0437\u0435\u043b \u043f\u043e BLE (\u0441\u0435\u0440\u0432\u0438\u0441 NUS) \u0438 \u043e\u0442\u0434\u0430\u0451\u0442 \u043f\u043e\u0442\u043e\u043a \u043d\u0430 127.0.0.1. \u041d\u0443\u0436\u0435\u043d Windows 10 \u0438\u043b\u0438 \u043d\u043e\u0432\u0435\u0435: \u0432 Windows 7 \u0441\u0442\u0435\u043a\u0430 BLE \u043d\u0435\u0442." },
+    { ID_SET_BLE, L"\u0422\u0440\u0430\u043d\u0441\u043f\u043e\u0440\u0442 Bluetooth LE: \u043c\u043e\u0441\u0442 \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0430\u0435\u0442 \u0443\u0437\u0435\u043b \u043f\u043e BLE (\u0441\u0435\u0440\u0432\u0438\u0441 NUS) \u0438 \u043e\u0442\u0434\u0430\u0451\u0442 \u043f\u043e\u0442\u043e\u043a \u043d\u0430 127.0.0.1. \u041d\u0443\u0436\u0435\u043d Windows 10 \u0438\u043b\u0438 \u043d\u043e\u0432\u0435\u0435: \u0432 Windows 7 \u0441\u0442\u0435\u043a\u0430 BLE \u043d\u0435\u0442." },
     { ID_SET_BLE_DEV, L"\u0418\u043c\u044f \u0438\u0437 \u044d\u0444\u0438\u0440\u0430 (MeshCore-XXXX) \u0438\u043b\u0438 \u0430\u0434\u0440\u0435\u0441 \u0432\u0438\u0434\u0430 AABBCCDDEEFF. \u041a\u043d\u043e\u043f\u043a\u0430 \u041d\u0430\u0439\u0442\u0438 \u0441\u043a\u0430\u043d\u0438\u0440\u0443\u0435\u0442 \u044d\u0444\u0438\u0440 7 \u0441\u0435\u043a\u0443\u043d\u0434, \u043d\u0430\u0439\u0434\u0435\u043d\u043d\u044b\u0435 \u0443\u0441\u0442\u0440\u043e\u0439\u0441\u0442\u0432\u0430 \u043f\u0438\u0448\u0443\u0442\u0441\u044f \u0432 \u043b\u043e\u0433, \u043f\u0435\u0440\u0432\u043e\u0435 \u043f\u043e\u0434\u0441\u0442\u0430\u0432\u043b\u044f\u0435\u0442\u0441\u044f \u0432 \u043f\u043e\u043b\u0435." },
     { ID_SET_BLE_PIN, L"PIN \u0443\u0437\u043b\u0430 \u0434\u043b\u044f \u0441\u043e\u043f\u0440\u044f\u0436\u0435\u043d\u0438\u044f (ble.pin \u043f\u0440\u043e\u0448\u0438\u0432\u043a\u0438), \u043f\u043e \u0443\u043c\u043e\u043b\u0447\u0430\u043d\u0438\u044e 123456. Windows \u0441\u043f\u0440\u043e\u0441\u0438\u0442 \u0435\u0433\u043e \u043e\u0434\u0438\u043d \u0440\u0430\u0437 \u043f\u0440\u0438 \u043f\u0435\u0440\u0432\u043e\u0439 \u043f\u0430\u0440\u0435." },
     { ID_SET_BLE_SCAN, L"\u041f\u043e\u0438\u0441\u043a \u0443\u0437\u043b\u043e\u0432 \u043f\u043e Bluetooth LE: 7 \u0441\u0435\u043a\u0443\u043d\u0434 \u044d\u0444\u0438\u0440\u0430, \u0440\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442 \u0432 \u043b\u043e\u0433." },
@@ -43322,7 +43323,7 @@ static LRESULT CALLBACK SettingsProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                 log_msg("ble: a scan is already running");
                 break;
             }
-            log_msg("ble: scanning the air for 7 s (built-in Bluetooth LE)");
+            log_msg("ble: scanning the air for 7 s");
             CloseHandle(CreateThread(NULL, 0, ble_scan_thread, NULL, 0, NULL));
             break;
         }
@@ -43694,7 +43695,7 @@ static LRESULT CALLBACK SettingsProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                 g_ble_dev[sizeof(g_ble_dev) - 1] = 0;
                 strncpy(g_ble_pin, bpin, sizeof(g_ble_pin) - 1);
                 g_ble_pin[sizeof(g_ble_pin) - 1] = 0;
-                if (useble || was_ble) ble_helper_stop();   /* restart with the new parameters */
+                if (useble || was_ble) ble_stop();   /* restart with the new parameters */
                 if (!useble) {
                     strncpy(g_host_buf, hb, 63);
                     g_host_buf[63] = 0;
@@ -51946,7 +51947,7 @@ static void first_run_apply(HWND hwnd, const char *host, int port, int use_com, 
     }
     g_use_com = use_com;
     g_use_ble = 0;
-    if (was_ble) ble_helper_stop();
+    if (was_ble) ble_stop();
     first_run_ident_apply(hwnd);
     g_first_auto_scan = 1;
     g_first_manual_scan = 0;

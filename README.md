@@ -25,7 +25,7 @@
 
 **No Connect** — клиент сети MeshCore на чистом C под Win32. Один `noconnect.exe` без установщика,
 Electron, Qt и внешних runtime; статический CRT. Работает на **Windows 7 SP1 и новее (x86/x64)** по
-Wi-Fi (TCP) и USB/COM; Bluetooth LE — только на Windows 10/11, мост встроен в клиент (отдельный exe не нужен).
+Wi-Fi (TCP) и USB/COM; Bluetooth LE — только на Windows 10/11.
 
 ## Как это работает
 
@@ -96,7 +96,7 @@ companion-ноды. Репитером и комнатой клиент упра
 Готовые сборки — в **[Releases](https://github.com/mitarsis/No-Connect/releases/latest)**:
 
 - **`NoConnect-0.2.1-beta-win32.zip`** — клиент, пример настроек, README и `docs`;
-- только клиент — `noconnect.exe`: BLE на Windows 10/11 встроен, отдельный помощник не нужен.
+- только клиент — `noconnect.exe`: Bluetooth LE поддерживается на Windows 10/11.
 
 Установка не нужна: распакуйте архив в любую папку и запустите `noconnect.exe` (данные и настройки
 хранятся рядом с ним).
@@ -121,7 +121,7 @@ companion-ноды. Репитером и комнатой клиент упра
 - [`docs/HUB.md`](docs/HUB.md) — встроенный хаб: несколько нод, failover, слой личности и raw-режимы, «Каналы узлов хаба», протокол и ограничения.
 - [`docs/ROOM.md`](docs/ROOM.md) — комнаты: вход, панель владельца, права, CLI.
 - [`docs/REPEATER.md`](docs/REPEATER.md) — репитеры: карточка, действия, настройки, радио, CLI.
-- [`docs/BLE.md`](docs/BLE.md) — Bluetooth LE: требования, подключение, встроенный мост.
+- [`docs/BLE.md`](docs/BLE.md) — Bluetooth LE: требования, подключение, диагностика.
 - [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) — сборка и проверки.
 - [`THIRD-PARTY.md`](THIRD-PARTY.md) — лицензия Twemoji.
 
@@ -130,7 +130,7 @@ companion-ноды. Репитером и комнатой клиент упра
 ## Совместимость и ограничения
 
 - **ОС:** Windows 7 SP1, 8/8.1, 10, 11 (x86/x64). TCP и USB/COM — везде; BLE — только Windows
-  10/11 + адаптер BLE 4.2+ (мост встроен в `noconnect.exe`).
+  10/11 + адаптер BLE 4.2+.
 - **Прошивка companion-ноды:** нужна MeshCore **companion** (например, `companion_radio`), протокол от
   кода 3 (прошивка 1.12+, проверено на 1.18.x). Штатные repeater / room server / sensor как основная
   нода не поддерживаются — к ним можно подключиться только консолью по USB/COM. Модель, прошивка и
@@ -161,7 +161,7 @@ companion-ноды. Репитером и комнатой клиент упра
 build-gui-msvc.bat
 ```
 
-BLE-мост собирается вместе с клиентом (`ble/ble_bridge.cpp`); отдельный диагностический помощник — `ble\build-ble.bat` (в релиз не входит). Протокольные тесты — `dev\harness\build-proto-test.bat`.
+Bluetooth LE собран в клиенте (`ble/ble_bridge.cpp`). Протокольные тесты — `dev\harness\build-proto-test.bat`.
 Архитектура, ограничения исходников и список проверок — в [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
 
 ## Благодарности

@@ -12,8 +12,7 @@
 | `mc_hub.c` | ядро хаба: несколько companion-нод как одна; собирается в клиент |
 | `mc_proto.c`, `mc_proto.h` | протокол кадров MeshCore без Win32 |
 | `noconnect-console.c` | консольный клиент-эталон для проверки протокола |
-| `ble/ble_bridge.h`, `ble/ble_bridge.cpp` | встроенный мост Bluetooth LE (C++/WinRT, линкуется в `noconnect.exe`; WinRT грузится лениво, exe стартует на Win7) |
-| `ble/noconnect-ble.cpp` | отдельный диагностический помощник (dev-only, в релиз не входит) |
+| `ble/ble_bridge.h`, `ble/ble_bridge.cpp` | мост Bluetooth LE (C++/WinRT, линкуется в `noconnect.exe`; WinRT грузится лениво, exe стартует на Win7) |
 | `dev/harness/` | мок-нода, протокольные и UI-проверки |
 | `dev/emoji/` | сборка атласа Twemoji (`noconnect-emoji.bin`) |
 
@@ -33,8 +32,8 @@ build-gui-msvc.bat
 (Windows 7 SP1); подхватывает `noconnect-emoji.bin` (атлас эмодзи), `noconnect-app.ico` и при
 наличии `noconnect-vector.mcv` (офлайн-карта). Проверенный путь — MSVC 2022 x86.
 
-- mingw-w64 i686: `build-gui-mingw.bat` (нужен `i686-w64-mingw32-gcc` в `PATH`; встроенный BLE-мост в mingw-сборку не входит — линкуется `ble\ble_bridge_stub.c`, работают TCP/COM и `MESHCORE_BLE_EXE`).
-- BLE-мост собирается в `build-gui-msvc.bat` (`cl /c ... ble\ble_bridge.cpp`, линкуется с `ole32.lib oleaut32.lib`); WinRT-импортов и API-set'ов в PE нет, поэтому `noconnect.exe` по-прежнему стартует на Windows 7. Отдельный dev-помощник: `ble\build-ble.bat` → `ble\noconnect-ble.exe` (в релиз не входит, нужен для `fw_checklist.py --ble`).
+- mingw-w64 i686: `build-gui-mingw.bat` (нужен `i686-w64-mingw32-gcc` в `PATH`; BLE-мост в mingw-сборку не входит — линкуется `ble\ble_bridge_stub.c`, работают TCP/COM).
+- BLE-мост собирается в `build-gui-msvc.bat` (`cl /c ... ble\ble_bridge.cpp`, линкуется с `ole32.lib oleaut32.lib`); WinRT-импортов и API-set'ов в PE нет, поэтому `noconnect.exe` по-прежнему стартует на Windows 7.
 - Консольный эталон: `build-msvc.bat` или `build-mingw.bat` → `noconnect-console.exe`.
 
 **Атлас эмодзи** (опционально; готовые `.bin` лежат в репозитории): `python dev\emoji\build_atlas.py`

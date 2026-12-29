@@ -4,7 +4,7 @@
     python dev/harness/update_probe.py
 
 A local HTTP server stands in for GitHub (MESHCORE_UPDATE_URL overrides the URL for
-the test, the same way MESHCORE_BLE_EXE overrides the BLE helper). Cases:
+the test, the same way MESHCORE_BLE_CMD overrides the BLE link). Cases:
   * startup check finds a newer release -> asks once, remembers updseen= in the ini;
   * second start with the same tag stays quiet;
   * same version -> no dialog, log says newer=0;

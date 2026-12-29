@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
-"""Bluetooth LE settings: the bridge is built into noconnect.exe.
+"""Bluetooth LE settings on Windows 10/11.
 
     python dev/harness/ble_settings_probe.py
 
-On Windows 10/11 the BLE row, its device/PIN/scan fields and the Add node "Bluetooth"
-tab work with no separate helper file next to the client; useble=1 from the ini is
-kept. MESHCORE_BLE_EXE still overrides the transport for the hub tests (fake helper).
+The BLE row, its device/PIN/scan fields and the Add node "Bluetooth" tab work;
+useble=1 from the ini is kept. MESHCORE_BLE_CMD overrides the transport for the hub
+tests.
 """
 import ctypes
 import ctypes.wintypes as w
@@ -113,7 +113,7 @@ def prep(tag, useble):
 
 def launch(d):
     env = dict(os.environ)
-    env.pop("MESHCORE_BLE_EXE", None)
+    env.pop("MESHCORE_BLE_CMD", None)
     app = subprocess.Popen([os.path.join(d, "noconnect.exe"), "--allow-multi"], cwd=d, env=env)
     logp = os.path.join(d, "noconnect.log")
     wait_for(lambda: "init: main shown" in read_text(logp), 25)
@@ -230,7 +230,7 @@ def main():
     ok &= check("EXE links ole32/oleaut32 for the lazy WinRT bridge",
                 "ole32.dll" in low and "oleaut32.dll" in low)
 
-    # ---- A: built-in BLE -> the row works with no helper file next to the exe ----
+    # ---- A: BLE row and fields ----
     d = prep("builtin", useble=0)
     client, logp, main_h = launch(d)
     try:
@@ -242,10 +242,11 @@ def main():
             pin = u.GetDlgItem(st, ID_SET_BLE_PIN)
             scn = u.GetDlgItem(st, ID_SET_BLE_SCAN)
             label = text_of(ble)
-            ok &= check("A: BLE checkbox is enabled without a helper exe",
+            ok &= check("A: BLE checkbox is enabled",
                         bool(u.IsWindowEnabled(ble)))
-            ok &= check("A: the label names the built-in transport",
-                        "встроенный" in label and "недоступно" not in label, label)
+            ok &= check("A: the label names Bluetooth LE and Windows 10/11",
+                        "Bluetooth LE" in label and "Windows 10/11" in label and
+                        "недоступно" not in label, label)
             ok &= check("A: fields are off while the box is unticked",
                         not u.IsWindowEnabled(dev) and not u.IsWindowEnabled(pin) and
                         not u.IsWindowEnabled(scn))
@@ -263,7 +264,7 @@ def main():
             ok &= check("A: Add node dialog opens", bool(dlg))
             if dlg:
                 bt = u.GetDlgItem(dlg, ID_ADD_TAB_BT)
-                ok &= check("A: Add node Bluetooth tab is enabled without a helper",
+                ok &= check("A: Add node Bluetooth tab is enabled",
                             bool(bt) and bool(u.IsWindowEnabled(bt)))
                 mark = len(read_text(logp))
                 u.SendMessageW(dlg, WM_COMMAND, ID_ADD_TAB_BT, 0)
@@ -275,13 +276,13 @@ def main():
     finally:
         stop(client, logp)
 
-    # ---- B: useble=1 with the built-in bridge -> kept, checked and live ----
+    # ---- B: useble=1 -> kept, checked and live ----
     d = prep("builtin-useble", useble=1)
     client, logp, main_h = launch(d)
     try:
         time.sleep(0.6)
         ltxt = read_text(logp)
-        ok &= check("B: useble=1 is kept with the built-in bridge",
+        ok &= check("B: useble=1 is kept and the BLE row stays live",
                     "conn: useble=1" in ltxt)
         st = open_settings(main_h, logp)
         if st:

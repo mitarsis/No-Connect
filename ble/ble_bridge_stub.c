@@ -1,5 +1,5 @@
-/* Stub for toolchains without C++/WinRT headers (mingw build): the built-in BLE
-   bridge is off, but MESHCORE_BLE_EXE / TCP / COM still work. */
+/* Stub for toolchains without C++/WinRT headers (mingw build): the BLE
+   bridge is off, but TCP / COM still work. */
 #include "ble_bridge.h"
 
 int ble_bridge_supported(void) { return 0; }
