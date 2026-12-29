@@ -13,7 +13,7 @@
  * Source is ASCII-only: every Russian label is written as \u escapes.
  */
 
-#define MC_APP_VERSION    "0.2.0-beta"
+#define MC_APP_VERSION    "0.2.1-beta"
 /* the commit this binary came from: build-gui-msvc.bat passes /DAPP_BUILD=... */
 #ifndef APP_BUILD
 #define APP_BUILD         "dev"
@@ -58,8 +58,21 @@ typedef struct {
 #define WINHTTP_QUERY_STATUS_CODE        19
 #define WINHTTP_QUERY_SET_COOKIE         25
 #define WINHTTP_QUERY_FLAG_NUMBER        0x20000000
+typedef struct {
+    DWORD   dwFlags;
+    DWORD   dwAutoDetectFlags;
+    LPCWSTR lpszAutoConfigUrl;
+    LPVOID  lpvReserved;
+    DWORD   dwReserved;
+    BOOL    fAutoLogonIfChallenged;
+} wh_autoproxy_options;
 typedef wh_ie_proxy WINHTTP_CURRENT_USER_IE_PROXY_CONFIG;
 typedef wh_proxy_info WINHTTP_PROXY_INFO;
+typedef wh_autoproxy_options WINHTTP_AUTOPROXY_OPTIONS;
+#define WINHTTP_AUTOPROXY_AUTO_DETECT    0x00000001
+#define WINHTTP_AUTOPROXY_CONFIG_URL     0x00000002
+#define WINHTTP_AUTO_DETECT_TYPE_DHCP    0x00000001
+#define WINHTTP_AUTO_DETECT_TYPE_DNS_A   0x00000002
 #define WINHTTP_NO_PROXY_NAME     ((LPCWSTR)NULL)
 #define WINHTTP_NO_PROXY_BYPASS   ((LPCWSTR)NULL)
 #define WINHTTP_NO_REFERER        ((LPCWSTR)NULL)
@@ -80,12 +93,15 @@ BOOL WINAPI WinHttpQueryHeaders(HINTERNET h, DWORD info, LPCWSTR name, LPVOID bu
 int WINAPI WinHttpReadData(HINTERNET h, LPVOID buf, DWORD len, LPDWORD got);
 int WINAPI WinHttpCloseHandle(HINTERNET h);
 BOOL WINAPI WinHttpGetIEProxyConfigForCurrentUser(wh_ie_proxy *cfg);
+BOOL WINAPI WinHttpGetProxyForUrl(HINTERNET session, LPCWSTR url,
+                                  wh_autoproxy_options *opts, wh_proxy_info *info);
 BOOL WINAPI WinHttpSetTimeouts(HINTERNET h, int resolve, int connect, int send, int receive);
 BOOL WINAPI WinHttpSetOption(HINTERNET h, DWORD opt, LPVOID buf, DWORD len);
 #define WINHTTP_OPTION_SECURE_PROTOCOLS 84
 
 /* the wire format lives outside the GUI so it can be tested without a radio or a window */
 #include "mc_proto.h"
+#include "vault.h"
 /* shell icon-cache refresh (SHChangeNotify lives in shlobj.h, not pulled in here) */
 #ifndef SHCNE_UPDATEITEM
 #define SHCNE_UPDATEITEM 0x00002000
@@ -1912,6 +1928,33 @@ static const struct { const WCHAR *ru, *en; } g_tr[] = {
     { L"\u0422\u0440\u0430\u0441\u0441\u0430: \u043f\u043e\u043a\u0430\u0437\u0430\u0442\u044c \u043f\u0443\u0442\u044c \u0434\u043e \u043a\u043e\u043d\u0442\u0430\u043a\u0442\u0430 \u043f\u043e \u0445\u043e\u043f\u0430\u043c", L"Trace: show the path to the contact hop by hop" },
     { L"\u0442\u0440\u0430\u0441\u0441\u0430: \u043f\u0443\u0442\u044c \u043d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u0435\u043d \u2014 \u0441\u043d\u0430\u0447\u0430\u043b\u0430 \u00ab\u0417\u0430\u043f\u0440\u043e\u0441\u0438\u0442\u044c \u043f\u0443\u0442\u044c (\u0444\u043b\u0443\u0434)\u00bb \u0438\u043b\u0438 \u00ab\u041f\u0443\u0442\u044c \u0438\u0437 \u0430\u043d\u043e\u043d\u0441\u0430\u00bb \u0432 \u043c\u0435\u043d\u044e \u043a\u043e\u043d\u0442\u0430\u043a\u0442\u0430", L"trace: route unknown - first use \"Request path (flood)\" or \"Path from advert\" in the contact menu" },
     { L"\u0421\u043a\u0440\u044b\u0432\u0430\u0442\u044c \u0445\u043e\u043f\u044b \u0438 \u00ab\u0447\u0435\u0440\u0435\u0437\u00bb \u0432 \u043a\u0430\u043d\u0430\u043b\u0430\u0445", L"Hide hops and \"via\" in channels" },
+    { L"\u0421\u0435\u0440\u0432\u0438\u0441 %hs \u043d\u0435 \u043f\u0440\u0438\u043d\u044f\u043b \u043a\u0430\u0440\u0442\u0438\u043d\u043a\u0443 (%d).\r\n\r\n\u041f\u043e\u043f\u0440\u043e\u0431\u043e\u0432\u0430\u0442\u044c \u0437\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044c \u0435\u0451 \u043d\u0430 \u0437\u0430\u043f\u0430\u0441\u043d\u043e\u0439 \u0441\u0435\u0440\u0432\u0438\u0441?", L"%hs did not accept the picture (%d).\r\n\r\nTry uploading it to the other service?" },
+    { L"\u0417\u0430\u0449\u0438\u0442\u0430 \u0441\u0435\u043a\u0440\u0435\u0442\u043e\u0432", L"Secret protection" },
+    { L"\u0417\u0430\u0449\u0438\u0442\u0430 \u0441\u0435\u043a\u0440\u0435\u0442\u043e\u0432...", L"Secret protection..." },
+    { L"\u0421\u043d\u044f\u0442\u044c \u0437\u0430\u0449\u0438\u0442\u0443 \u0441\u0435\u043a\u0440\u0435\u0442\u043e\u0432...", L"Remove secret protection..." },
+    { L"\u041c\u0430\u0441\u0442\u0435\u0440-\u043f\u0430\u0440\u043e\u043b\u044c (\u043c\u0438\u043d\u0438\u043c\u0443\u043c 8 \u0441\u0438\u043c\u0432\u043e\u043b\u043e\u0432, \u043f\u0443\u0441\u0442\u043e \u2014 \u0443\u0431\u0440\u0430\u0442\u044c \u043f\u0430\u0440\u043e\u043b\u044c):", L"Master password (at least 8 characters, empty removes it):" },
+    { L"\u041c\u0430\u0441\u0442\u0435\u0440-\u043f\u0430\u0440\u043e\u043b\u044c \u0434\u043e\u043b\u0436\u0435\u043d \u0431\u044b\u0442\u044c \u043d\u0435 \u043a\u043e\u0440\u043e\u0447\u0435 8 \u0441\u0438\u043c\u0432\u043e\u043b\u043e\u0432.", L"The master password must be at least 8 characters long." },
+    { L"\u041f\u043e\u0432\u0442\u043e\u0440\u0438\u0442\u0435 \u043c\u0430\u0441\u0442\u0435\u0440-\u043f\u0430\u0440\u043e\u043b\u044c:", L"Repeat the master password:" },
+    { L"\u041f\u0430\u0440\u043e\u043b\u0438 \u043d\u0435 \u0441\u043e\u0432\u043f\u0430\u0434\u0430\u044e\u0442.", L"The passwords do not match." },
+    { L"\u0417\u0430\u0449\u0438\u0442\u0438\u0442\u044c \u043a\u043b\u044e\u0447 \u0438 \u043f\u0430\u0440\u043e\u043b\u0438?\n\n\u041a\u043b\u044e\u0447 \u0438\u0434\u0435\u043d\u0442\u0438\u0447\u043d\u043e\u0441\u0442\u0438, PIN \u0438 \u043f\u0430\u0440\u043e\u043b\u0438 \u0438\u0437 ini \u043f\u0435\u0440\u0435\u0435\u0434\u0443\u0442 \u0432 noconnect-vault.dat \u0432 \u0437\u0430\u0448\u0438\u0444\u0440\u043e\u0432\u0430\u043d\u043d\u043e\u043c \u0432\u0438\u0434\u0435.\nWindows-\u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u0435\u043b\u044e (DPAPI) \u044d\u0442\u043e \u043d\u0435 \u043f\u043e\u043c\u0435\u0448\u0430\u0435\u0442, \u043d\u043e \u043f\u0440\u0438 \u043f\u0435\u0440\u0435\u043d\u043e\u0441\u0435 \u043d\u0430 \u0434\u0440\u0443\u0433\u043e\u0439 \u041f\u041a \u043f\u043e\u0442\u0440\u0435\u0431\u0443\u0435\u0442\u0441\u044f \u043c\u0430\u0441\u0442\u0435\u0440-\u043f\u0430\u0440\u043e\u043b\u044c.\n\u0421\u0442\u0430\u0440\u044b\u0435 \u0431\u044d\u043a\u0430\u043f\u044b \u0438 \u043a\u043e\u043f\u0438\u0438 ini/\u043a\u043b\u044e\u0447\u0430 \u043d\u0430\u0434\u043e \u0443\u0434\u0430\u043b\u0438\u0442\u044c \u0441\u0430\u043c\u043e\u043c\u0443.", L"Protect the key and passwords?\n\nThe identity key, PINs and ini passwords move into noconnect-vault.dat encrypted.\nIt still opens silently for this Windows user (DPAPI), but moving to another PC needs the master password.\nOld backups and copies of the ini/key must be deleted manually." },
+    { L"\u0417\u0430\u0434\u0430\u0442\u044c \u043c\u0430\u0441\u0442\u0435\u0440-\u043f\u0430\u0440\u043e\u043b\u044c \u0434\u043b\u044f \u043f\u0435\u0440\u0435\u043d\u043e\u0441\u0430 \u043d\u0430 \u0434\u0440\u0443\u0433\u043e\u0439 \u043a\u043e\u043c\u043f\u044c\u044e\u0442\u0435\u0440?\n\n\u0411\u0435\u0437 \u043d\u0435\u0433\u043e \u043f\u0440\u043e\u0444\u0438\u043b\u044c \u043e\u0442\u043a\u0440\u043e\u0435\u0442\u0441\u044f \u0442\u043e\u043b\u044c\u043a\u043e \u043f\u043e\u0434 \u0432\u0430\u0448\u0438\u043c Windows-\u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u0435\u043b\u0435\u043c; \u0437\u0430\u0431\u044b\u0442\u044b\u0439 \u043f\u0430\u0440\u043e\u043b\u044c \u0432\u043e\u0441\u0441\u0442\u0430\u043d\u043e\u0432\u0438\u0442\u044c \u043d\u0435\u043b\u044c\u0437\u044f.", L"Set a master password for moving to another computer?\n\nWithout it the profile opens only for your Windows user; a forgotten password cannot be recovered." },
+    { L"\u041d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u0441\u043e\u0437\u0434\u0430\u0442\u044c \u0445\u0440\u0430\u043d\u0438\u043b\u0438\u0449\u0435 \u0441\u0435\u043a\u0440\u0435\u0442\u043e\u0432.", L"Could not create the secret vault." },
+    { L"\u0421\u0435\u043a\u0440\u0435\u0442\u044b \u0437\u0430\u0449\u0438\u0449\u0435\u043d\u044b. \u041a\u043b\u044e\u0447 \u0438 \u043f\u0430\u0440\u043e\u043b\u0438 \u0442\u0435\u043f\u0435\u0440\u044c \u0432 noconnect-vault.dat; \u0441\u0442\u0430\u0440\u044b\u0435 \u043a\u043e\u043f\u0438\u0438 ini, \u043a\u043b\u044e\u0447\u0430 \u0438 \u0431\u044d\u043a\u0430\u043f\u044b \u0441\u043e\u0434\u0435\u0440\u0436\u0430\u0442 \u0441\u0435\u043a\u0440\u0435\u0442\u044b \u043e\u0442\u043a\u0440\u044b\u0442\u044b\u043c \u0442\u0435\u043a\u0441\u0442\u043e\u043c \u2014 \u0443\u0434\u0430\u043b\u0438\u0442\u0435 \u0438\u0445, \u0435\u0441\u043b\u0438 \u043e\u043d\u0438 \u0432\u0430\u043c \u043d\u0435 \u043d\u0443\u0436\u043d\u044b.", L"Secrets are protected. The key and passwords are now in noconnect-vault.dat; old copies of the ini, key and backups still contain plaintext secrets - delete them if you do not need them." },
+    { L"\u0425\u0440\u0430\u043d\u0438\u043b\u0438\u0449\u0435 \u0441\u0435\u043a\u0440\u0435\u0442\u043e\u0432 \u0437\u0430\u0431\u043b\u043e\u043a\u0438\u0440\u043e\u0432\u0430\u043d\u043e.", L"The secret vault is locked." },
+    { L"\u0434\u0430", L"yes" },
+    { L"\u0425\u0440\u0430\u043d\u0438\u043b\u0438\u0449\u0435 \u0441\u0435\u043a\u0440\u0435\u0442\u043e\u0432:\nWindows-\u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u0435\u043b\u044c (DPAPI): %s\n\u041c\u0430\u0441\u0442\u0435\u0440-\u043f\u0430\u0440\u043e\u043b\u044c: %s\n\n\u0418\u0437\u043c\u0435\u043d\u0438\u0442\u044c \u043c\u0430\u0441\u0442\u0435\u0440-\u043f\u0430\u0440\u043e\u043b\u044c?", L"Secret vault:\nWindows user (DPAPI): %s\nMaster password: %s\n\nChange the master password?" },
+    { L"\u0411\u0435\u0437 \u043c\u0430\u0441\u0442\u0435\u0440-\u043f\u0430\u0440\u043e\u043b\u044f \u0438 \u0431\u0435\u0437 DPAPI \u0445\u0440\u0430\u043d\u0438\u043b\u0438\u0449\u0435 \u043e\u0441\u0442\u0430\u043d\u0435\u0442\u0441\u044f \u043d\u0435\u0434\u043e\u0441\u0442\u0443\u043f\u043d\u044b\u043c.", L"Without a master password and without DPAPI the vault would be unreachable." },
+    { L"\u041d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u0441\u043e\u0445\u0440\u0430\u043d\u0438\u0442\u044c \u0445\u0440\u0430\u043d\u0438\u043b\u0438\u0449\u0435.", L"Could not save the vault." },
+    { L"\u041c\u0430\u0441\u0442\u0435\u0440-\u043f\u0430\u0440\u043e\u043b\u044c \u0443\u0431\u0440\u0430\u043d.", L"The master password was removed." },
+    { L"\u041c\u0430\u0441\u0442\u0435\u0440-\u043f\u0430\u0440\u043e\u043b\u044c \u0438\u0437\u043c\u0435\u043d\u0451\u043d.", L"The master password was changed." },
+    { L"\u0425\u0440\u0430\u043d\u0438\u043b\u0438\u0449\u0435 \u0441\u0435\u043a\u0440\u0435\u0442\u043e\u0432 \u043d\u0435 \u0432\u043a\u043b\u044e\u0447\u0435\u043d\u043e.", L"Secret protection is off." },
+    { L"\u0421\u043d\u044f\u0442\u044c \u0437\u0430\u0449\u0438\u0442\u0443? \u041a\u043b\u044e\u0447 \u0438 \u0441\u0435\u043a\u0440\u0435\u0442\u044b \u0441\u043d\u043e\u0432\u0430 \u0431\u0443\u0434\u0443\u0442 \u0437\u0430\u043f\u0438\u0441\u0430\u043d\u044b \u0432 \u0444\u0430\u0439\u043b\u044b \u043e\u0442\u043a\u0440\u044b\u0442\u044b\u043c \u0442\u0435\u043a\u0441\u0442\u043e\u043c.", L"Remove protection? The key and secrets will be written back to plaintext files." },
+    { L"\u041d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u0437\u0430\u043f\u0438\u0441\u0430\u0442\u044c \u043e\u0442\u043a\u0440\u044b\u0442\u044b\u0435 \u0444\u0430\u0439\u043b\u044b; \u0445\u0440\u0430\u043d\u0438\u043b\u0438\u0449\u0435 \u043d\u0435 \u0443\u0434\u0430\u043b\u0435\u043d\u043e.", L"Could not write the plaintext files; the vault was not removed." },
+    { L"\u0417\u0430\u0449\u0438\u0442\u0430 \u0441\u043d\u044f\u0442\u0430: \u043a\u043b\u044e\u0447 \u0438 \u0441\u0435\u043a\u0440\u0435\u0442\u044b \u0441\u043d\u043e\u0432\u0430 \u0432 \u0444\u0430\u0439\u043b\u0430\u0445 \u043e\u0442\u043a\u0440\u044b\u0442\u044b\u043c \u0442\u0435\u043a\u0441\u0442\u043e\u043c.", L"Protection removed: the key and secrets are plaintext files again." },
+    { L"\u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u043c\u0430\u0441\u0442\u0435\u0440-\u043f\u0430\u0440\u043e\u043b\u044c:", L"Enter the master password:" },
+    { L"\u041d\u0435\u0432\u0435\u0440\u043d\u044b\u0439 \u043c\u0430\u0441\u0442\u0435\u0440-\u043f\u0430\u0440\u043e\u043b\u044c.", L"Wrong master password." },
+    { L"\u041d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u043e\u0442\u043a\u0440\u044b\u0442\u044c \u0445\u0440\u0430\u043d\u0438\u043b\u0438\u0449\u0435 \u0441\u0435\u043a\u0440\u0435\u0442\u043e\u0432. \u0424\u0430\u0439\u043b noconnect-vault.dat \u043d\u0435 \u0438\u0437\u043c\u0435\u043d\u0451\u043d.", L"Could not unlock the secret vault. noconnect-vault.dat was not changed." },
+    { L"\u0417\u0430\u043f\u043e\u043c\u043d\u0438\u0442\u044c \u0440\u0430\u0437\u0431\u043b\u043e\u043a\u0438\u0440\u043e\u0432\u043a\u0443 \u043d\u0430 \u044d\u0442\u043e\u043c \u043a\u043e\u043c\u043f\u044c\u044e\u0442\u0435\u0440\u0435 (Windows-\u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u0435\u043b\u044c)?", L"Remember unlocking on this computer (Windows user)?" },
 };
 
 /* Bidirectional: the table is the only copy of both sides, so a switch back to Russian
@@ -1973,6 +2016,8 @@ static const WCHAR *tr(const WCHAR *s)
 #define ID_MENU_KEYS      937
 #define ID_MENU_UPD       1490     /* Help: check GitHub for a newer release */
 #define ID_MENU_BUGREPORT 1491     /* Help: copy diagnostics and open the GitHub issue page */
+#define ID_MENU_VAULT     1492     /* Help: local secret vault (identity + ini secrets) */
+#define ID_MENU_VAULT_OFF 1493     /* Help: write secrets back to plaintext and remove the vault */
 #define ID_FK_GROUP       1110     /* + index, up to GROUP_MAX */
 #define ID_GROUP_NEW      1118
 #define ID_GROUP_DEL      1119     /* + index: delete the group with that index */
@@ -2036,6 +2081,10 @@ static void translate_texts(HWND root);   /* the language pass, defined with app
 static int msg_input(HWND owner, const WCHAR *title, const WCHAR *prompt, WCHAR *out, int cap);
 static int msg_input_ex(HWND owner, const WCHAR *title, const WCHAR *prompt, WCHAR *out, int cap,
                         const WCHAR *prefill);
+static int msg_input_pw(HWND owner, const WCHAR *title, const WCHAR *prompt, WCHAR *out, int cap);
+static void vault_ui_manage(HWND hwnd);
+static void vault_ui_disable(HWND hwnd);
+static int vault_startup_unlock(void);
 static int request_contacts(int incremental);
 #define ID_CHAN_COMBO     960
 #define ID_CHAN_LIST      1101
@@ -2429,6 +2478,18 @@ static HWND            g_toolbar, g_tabs;
 static FILE           *g_log = NULL;
 static CRITICAL_SECTION g_log_cs;     /* every thread writes the one file */
 static CRITICAL_SECTION g_io;
+
+static void sock_close_locked(int do_shutdown)
+{
+    EnterCriticalSection(&g_io);
+    if (g_sock != INVALID_SOCKET) {
+        if (do_shutdown) shutdown(g_sock, SD_BOTH);
+        closesocket(g_sock);
+        g_sock = INVALID_SOCKET;
+    }
+    LeaveCriticalSection(&g_io);
+}
+
 /* the atom array of a log: the UI thread reallocs it while the reader looks up a quote
    or an incoming reaction walks it (11.12.2026) */
 static CRITICAL_SECTION g_atom_cs;
@@ -2551,7 +2612,7 @@ static int             g_hub_port_mem = PORT_DEFAULT;
 /* the node list for the embedded hub: "Name@addr,Name@addr". Empty = fall back
    to hub.ini next to the exe, and if that is absent the client talks to a single node.
    Not to be confused with `nodes=`, the list of endpoints in the Node menu. */
-static char            g_hub_nodes_cfg[512];
+static char            g_hub_nodes_cfg[1024];
 /* the same list as rows, for the editor on the Connection page */
 #define HUB_EDIT_MAX 8
 typedef struct { char name[33]; char addr[64]; char pin[16]; } hub_edit_t;
@@ -2753,6 +2814,33 @@ static void redact_pin_params(const char *in, char *out, int cap)
         }
     }
     out[o] = 0;
+}
+
+/* ---------- optional local vault (identity + secrets from the ini) ---------- */
+static int g_vault_plain_export = 0;     /* during "disable protection": write plaintext once */
+
+static int vault_active(void)
+{
+    return vault_unlocked() && !g_vault_plain_export;
+}
+
+/* value of an ini secret line: plain text normally, "@vault" when the vault holds it */
+static int ini_sec_get(const char *key, const char *raw, char *out, int cap)
+{
+    int n;
+    if (!out || cap <= 0) return 0;
+    out[0] = 0;
+    if (!raw) return 0;
+    n = (int)strlen(raw);
+    while (n > 0 && (raw[n - 1] == '\r' || raw[n - 1] == '\n')) n--;
+    if (vault_active() && n == 6 && !strncmp(raw, "@vault", 6)) {
+        if (!vault_get_secret(key, out, cap)) { out[0] = 0; return 0; }
+        return 1;
+    }
+    if (n > cap - 1) n = cap - 1;
+    memcpy(out, raw, (size_t)n);
+    out[n] = 0;
+    return 1;
 }
 
 /* diagnostic log tail: drop lines that may carry message text, contact names or payloads */
@@ -3551,7 +3639,7 @@ static int input_frame_budget(HWND h)
 #define MUTE_MAX 32
 static char     g_mute_names[MUTE_MAX][33];
 static int      g_mute_n = 0;
-static void     save_my_contacts(void);      /* the list lives in the ini */
+static int      save_my_contacts(void);      /* the list lives in the ini */
 static void     chan_show(int chan);
 static void     chan_reload_current(void);   /* re-reads the channel on screen */
 
@@ -3763,8 +3851,20 @@ static int      g_pkts_ok = 0;
 static unsigned int g_pk_recv = 0, g_pk_sent = 0, g_pk_sent_flood = 0,
                     g_pk_sent_direct = 0, g_pk_recv_flood = 0, g_pk_recv_direct = 0;
 static unsigned int g_info_ts = 0;      /* when the Info tab last asked the radio */
-static WCHAR    g_status_line[1600];    /* pending status text, handed to the UI thread */
 static int      g_status_ci = -1;
+/* A worker posts its own heap copy to WM_APP+15 (lParam); the UI thread frees it.
+   Before, two quick answers overwrote one global WCHAR buffer before the UI ran. */
+static void post_status_line(int ci, const WCHAR *text)
+{
+    size_t n;
+    WCHAR *copy;
+    if (!text || !g_hwndMain) return;
+    n = wcslen(text) + 1;
+    copy = (WCHAR *)malloc(n * sizeof(WCHAR));
+    if (!copy) return;
+    memcpy(copy, text, n * sizeof(WCHAR));
+    if (!PostMessageW(g_hwndMain, WM_APP + 15, (WPARAM)ci, (LPARAM)copy)) free(copy);
+}
 static unsigned int g_status_ts = 0;    /* request in flight, 0 = none */
 /* The last binary status a room sent. Measured on simple_room_server v1.18.0 (19.11.2026):
    [0x87][0][prefix 6] + 60 payload bytes = the 48 a repeater sends (battery, queue, noise,
@@ -3794,6 +3894,7 @@ static int      g_hints_seen = 0;   /* persisted: the start card was already sho
 static int      g_tips = 1;         /* ini tips=: hints on hover (controls and menu items) */
 static int      g_chat_pics = 1;    /* ini chatpics=: fetch and show picture previews in chat */
 static int      g_check_upd = 1;    /* ini checkupd=: look for a newer release at startup */
+static int      g_crash_dump = 0;   /* ini crashdump=: opt-in minidump (can hold secrets) */
 static char     g_upd_seen[48] = "";/* ini updseen=: latest tag already offered at startup */
 static volatile LONG g_upd_busy = 0; /* one update request at a time */
 /* Frozen owners of the legacy "#chan#<slot>" history lines: the newest backup supplies them
@@ -4012,14 +4113,20 @@ static int tr_recv(unsigned char *buf, int len)
     return recv(g_sock, (char *)buf, len, 0);
 }
 
+static void com_close_locked(void)
+{
+    EnterCriticalSection(&g_io);
+    if (g_com != INVALID_HANDLE_VALUE) {
+        CloseHandle(g_com);
+        g_com = INVALID_HANDLE_VALUE;
+    }
+    LeaveCriticalSection(&g_io);
+}
+
 static void tr_close(void)
 {
-    if (g_use_com) {
-        if (g_com != INVALID_HANDLE_VALUE) { CloseHandle(g_com); g_com = INVALID_HANDLE_VALUE; }
-    } else if (g_sock != INVALID_SOCKET) {
-        closesocket(g_sock);
-        g_sock = INVALID_SOCKET;
-    }
+    if (g_use_com) com_close_locked();
+    else sock_close_locked(0);
 }
 
 /* ---------- the frame inspector ----------
@@ -4199,6 +4306,153 @@ static void frame_dump(int tx, const unsigned char *p, int n)
                        frame_name(tx, p[0]), n, hex);
 }
 
+/* ---------- outgoing TCP queue ----------
+   send_frame used to call send() under g_io on the caller's thread (often the UI), so a
+   peer that stopped reading could freeze the window for the SO_SNDTIMEO (5 s). Frames for
+   a TCP link now go into a small FIFO and a writer thread sends them; the UI only copies
+   the frame and returns. Serial frames use the same FIFO and writer thread: a wedged
+   COM write (WriteTotalTimeoutConstant 5 s) can no longer freeze the UI either.
+   Items are tagged with the link generation so frames left over from a dead link are
+   never sent to the next one. */
+#define TXQ_MAX 256
+typedef struct { unsigned char f[MAX_FRAME + 3]; int len; int gen; unsigned char cmd; } txq_item;
+static txq_item g_txq[TXQ_MAX];
+static int g_txq_head = 0, g_txq_tail = 0, g_txq_n = 0;
+static CRITICAL_SECTION g_txq_cs;
+static HANDLE g_tx_ev = NULL, g_tx_thr = NULL;
+static volatile LONG g_tx_stop = 0;
+static volatile LONG g_link_gen = 1;
+
+static int txq_add_locked(const unsigned char *f, int len, unsigned char cmd, int gen)
+{
+    txq_item *it;
+    if (g_txq_n >= TXQ_MAX) return 0;
+    it = &g_txq[g_txq_tail];
+    memcpy(it->f, f, (size_t)len);
+    it->len = len;
+    it->gen = gen;
+    it->cmd = cmd;
+    g_txq_tail = (g_txq_tail + 1) % TXQ_MAX;
+    g_txq_n++;
+    return 1;
+}
+
+static int txq_push(const unsigned char *f, int len, unsigned char cmd, int gen)
+{
+    int ok;
+    EnterCriticalSection(&g_txq_cs);
+    ok = txq_add_locked(f, len, cmd, gen);
+    LeaveCriticalSection(&g_txq_cs);
+    if (ok && g_tx_ev) SetEvent(g_tx_ev);
+    return ok;
+}
+
+static int txq_pop(txq_item *out)
+{
+    int ok = 0;
+    EnterCriticalSection(&g_txq_cs);
+    if (g_txq_n > 0) {
+        *out = g_txq[g_txq_head];
+        g_txq_head = (g_txq_head + 1) % TXQ_MAX;
+        g_txq_n--;
+        ok = 1;
+    }
+    LeaveCriticalSection(&g_txq_cs);
+    return ok;
+}
+
+static DWORD WINAPI tx_writer_thread(LPVOID unused)
+{
+    (void)unused;
+    while (!InterlockedCompareExchange(&g_tx_stop, 0, 0)) {
+        txq_item it;
+        WaitForSingleObject(g_tx_ev, 100);
+        if (InterlockedCompareExchange(&g_tx_stop, 0, 0)) break;
+        while (txq_pop(&it)) {
+            int cur = (int)InterlockedCompareExchange(&g_link_gen, 0, 0);
+            int off = 0, waited = 0;
+            if (it.gen != cur) continue;
+            {
+                DWORD now = GetTickCount();
+                if (g_last_tx_tick) {
+                    DWORD gap = now - g_last_tx_tick;
+                    if (gap < TX_FRAME_GAP_MS) Sleep(TX_FRAME_GAP_MS - gap);
+                }
+            }
+            while (off < it.len) {
+                int r = 0, st;
+                if (InterlockedCompareExchange(&g_tx_stop, 0, 0)) break;
+                EnterCriticalSection(&g_io);
+                if (it.gen != (int)InterlockedCompareExchange(&g_link_gen, 0, 0)) {
+                    LeaveCriticalSection(&g_io);
+                    break;
+                }
+                if (g_use_com) {
+                    DWORD wrote = 0;
+                    if (!InterlockedCompareExchange((volatile LONG *)&g_running, 0, 0) &&
+                        g_serial_state != 1 && g_serial_state != 2) {
+                        LeaveCriticalSection(&g_io);
+                        break;
+                    }
+                    if (g_com != INVALID_HANDLE_VALUE &&
+                        WriteFile(g_com, (const char *)it.f + off,
+                                  (DWORD)(it.len - off), &wrote, NULL) && wrote > 0)
+                        r = (int)wrote;
+                    else
+                        r = -1;
+                    if (r > 0) g_last_tx_tick = GetTickCount();
+                    LeaveCriticalSection(&g_io);
+                    if (r > 0) { off += r; waited = 0; continue; }
+                    log_msg("tx: serial write failed, frame %s dropped",
+                            frame_name(1, it.cmd));
+                    break;
+                }
+                if (!InterlockedCompareExchange((volatile LONG *)&g_running, 0, 0) ||
+                    g_sock == INVALID_SOCKET) {
+                    LeaveCriticalSection(&g_io);
+                    break;
+                }
+                {
+                    fd_set wf;
+                    struct timeval tv;
+                    FD_ZERO(&wf);
+                    FD_SET(g_sock, &wf);
+                    tv.tv_sec = 0;
+                    tv.tv_usec = 100 * 1000;
+                    st = select(0, NULL, &wf, NULL, &tv);
+                    if (st > 0) r = send(g_sock, (const char *)it.f + off, it.len - off, 0);
+                    else if (st < 0) r = -1;
+                }
+                if (r > 0) g_last_tx_tick = GetTickCount();
+                LeaveCriticalSection(&g_io);
+                if (r > 0) { off += r; waited = 0; continue; }
+                if (r < 0) {
+                    log_msg("tx: socket send failed (err=%d), frame %s dropped",
+                            WSAGetLastError(), frame_name(1, it.cmd));
+                    break;
+                }
+                waited += 100;
+                if (waited >= 5000) {
+                    log_msg("tx: socket send stalled 5 s, frame %s dropped", frame_name(1, it.cmd));
+                    break;
+                }
+            }
+        }
+    }
+    return 0;
+}
+
+static void tx_writer_stop(void)
+{
+    if (!g_tx_thr) return;
+    InterlockedExchange(&g_tx_stop, 1);
+    if (g_tx_ev) SetEvent(g_tx_ev);
+    WaitForSingleObject(g_tx_thr, 1500);
+    CloseHandle(g_tx_thr);
+    g_tx_thr = NULL;
+    if (g_tx_ev) { CloseHandle(g_tx_ev); g_tx_ev = NULL; }
+}
+
 /* A frame leaves in ONE write and under one lock. The UI thread sends a DM while the
    reader thread acknowledges queued messages, so a header written here and a body written
    there would hand the node the length of one frame with the payload of another - a silent
@@ -4225,45 +4479,33 @@ static int send_frame(const unsigned char *body, int len)
                 (body && len > 0) ? frame_name(1, body[0]) : "?", len);
         return -1;
     }
-    if (g_use_com) {
-        DWORD wrote = 0;
-        int ok;
-        if (g_com == INVALID_HANDLE_VALUE) {
-            log_msg("tx: no serial handle, frame %s dropped", frame_name(1, body[0]));
-            return -1;
-        }
-        EnterCriticalSection(&g_io);
-        if (g_last_tx_tick) {
-            DWORD gap = GetTickCount() - g_last_tx_tick;
-            if (gap < TX_FRAME_GAP_MS) Sleep(TX_FRAME_GAP_MS - gap);
-        }
-        ok = WriteFile(g_com, f, (DWORD)total, &wrote, NULL) && (int)wrote == total;
-        LeaveCriticalSection(&g_io);
-        if (!ok) log_msg("tx: serial write failed, frame %s dropped", frame_name(1, body[0]));
-        else g_last_tx_tick = GetTickCount();
-        return ok ? 0 : -1;
-    }
-    if (g_sock == INVALID_SOCKET) {
-        log_msg("tx: no link, frame %s dropped", frame_name(1, body[0]));
+    if (!g_tx_thr || !g_tx_ev) {
+        log_msg("tx: no writer, frame %s dropped",
+                frame_name(1, len > 0 ? body[0] : 0));
         return -1;
     }
-    EnterCriticalSection(&g_io);
-    if (g_last_tx_tick) {
-        DWORD gap = GetTickCount() - g_last_tx_tick;
-        if (gap < TX_FRAME_GAP_MS) Sleep(TX_FRAME_GAP_MS - gap);
-    }
-    while (off < total) {
-        int r = send(g_sock, (const char *)f + off, total - off, 0);
-        if (r <= 0) {
-            LeaveCriticalSection(&g_io);
-            log_msg("tx: socket send failed (err=%d), frame %s dropped",
-                    WSAGetLastError(), frame_name(1, body[0]));
+    {
+        int running = (int)InterlockedCompareExchange((volatile LONG *)&g_running, 0, 0);
+        if (g_use_com) {
+            if (g_com == INVALID_HANDLE_VALUE ||
+                (!running && g_serial_state != 1 && g_serial_state != 2)) {
+                log_msg("tx: no serial link, frame %s dropped",
+                        frame_name(1, len > 0 ? body[0] : 0));
+                return -1;
+            }
+        } else if (g_sock == INVALID_SOCKET || !running) {
+            log_msg("tx: no link, frame %s dropped",
+                    frame_name(1, len > 0 ? body[0] : 0));
             return -1;
         }
-        off += r;
     }
-    LeaveCriticalSection(&g_io);
-    g_last_tx_tick = GetTickCount();
+    if (!txq_push(f, total, len > 0 ? body[0] : 0,
+                  (int)InterlockedCompareExchange(&g_link_gen, 0, 0))) {
+        log_msg("tx: queue full, frame %s dropped",
+                frame_name(1, len > 0 ? body[0] : 0));
+        return -1;
+    }
+    (void)off;
     return 0;
 }
 
@@ -5330,8 +5572,13 @@ static void open_url(const WCHAR *u)
 {
     WCHAR full[700];
     if (!u || !u[0]) return;
-    if (_wcsnicmp(u, L"www.", 4) == 0) swprintf(full, 700, L"http://%s", u);
-    else { wcsncpy(full, u, 699); full[699] = 0; }
+    if (_wcsnicmp(u, L"www.", 4) == 0) swprintf(full, 700, L"https://%s", u);
+    else if (_wcsnicmp(u, L"http://", 7) == 0 || _wcsnicmp(u, L"https://", 8) == 0) {
+        wcsncpy(full, u, 699); full[699] = 0;
+    } else {
+        log_msg("link: refused non-http link");
+        return;
+    }
     ShellExecuteW(NULL, L"open", full, NULL, NULL, SW_SHOWNORMAL);
     log_msg("link: opened");
 }
@@ -5528,6 +5775,7 @@ static int      g_click_test_ci = -1;
 static int      g_click_test_tabs = 0;
 static int      g_mb_autoclose = 0;   /* dev flag --msgbox-test: the dialog closes itself */
 static int      g_allow_multi = 0;    /* dev flag --allow-multi: skip the single-instance exit */
+void hub_set_dev_env(int on);         /* mc_hub.c: allow MESHCORE_BLE_EXE only in dev mode */
 static char     g_open_name[32] = ""; /* dev flag --open=<name|prefix>: open that contact */
 static int      g_open_done = 0;
 static HFONT    g_font_notif = NULL;
@@ -5884,7 +6132,7 @@ static int pic_allowed(const char *u)
     if (!u) return 0;
     if (_strnicmp(u, "https://meshpic.org/", 20) == 0) return u[20] != 0;
     if (_strnicmp(u, "https://basepic.com/", 20) == 0) return u[20] != 0;
-    return pic_loopback_allowed(u);
+    return g_allow_multi ? pic_loopback_allowed(u) : 0;
 }
 
 /* noconnect-pics\meshpic.org_<path>.img: the name is built only from [A-Za-z0-9._-] */
@@ -6734,20 +6982,28 @@ static int up_json_str(const char *json, const char *key, char *out, int cap)
     return i > 0;
 }
 
-/* "https://meshpic.org" -> secure=1, host="meshpic.org", port=443 */
+/* "https://meshpic.org" -> secure=1, host="meshpic.org", port=443. Plain HTTP is a
+   harness-only option (--allow-multi): a picture must not travel in clear text in normal use. */
 static int up_split(const char *base, int *secure, char *host, int hcap, int *port)
 {
     const char *p = base, *e;
     int i = 0;
+    if (!base) return 0;
     *secure = 0;
     *port = 80;
     if (!_strnicmp(p, "https://", 8)) { *secure = 1; *port = 443; p += 8; }
-    else if (!_strnicmp(p, "http://", 7)) { p += 7; }
+    else if (!_strnicmp(p, "http://", 7)) {
+        if (!g_allow_multi) return 0;
+        p += 7;
+    } else return 0;
     e = p;
     while (*e && *e != ':' && *e != '/') e++;
     while (p < e && i < hcap - 1) host[i++] = *p++;
     host[i] = 0;
-    if (*e == ':') *port = atoi(e + 1);
+    if (*e == ':') {
+        *port = atoi(e + 1);
+        if (*port <= 0 || *port > 65535) return 0;
+    }
     return host[0] != 0;
 }
 
@@ -6778,28 +7034,63 @@ static int up_host_error(int res)
    KB/s and a reset before the server saw the end (measured against meshpic.uk). WinHTTP
    takes the whole buffer in one call. It does not read the IE proxy by default, so the
    IE settings are handed to it - otherwise it would go direct and reach nothing. */
-static HINTERNET wh_session(void)
+/* manual IE proxy first; otherwise PAC (AutoConfigURL) via WinHttpGetProxyForUrl or
+   WPAD auto-detect (DHCP/DNS). A direct fallback keeps offline use working. */
+static HINTERNET wh_session_for(const char *url)
 {
     HINTERNET s = NULL;
+    WCHAR wp[300], wurl[900];
     WINHTTP_CURRENT_USER_IE_PROXY_CONFIG ie;
+    MultiByteToWideChar(CP_ACP, 0, "NoConnect", -1, wp, 300);
+    if (url && url[0]) MultiByteToWideChar(CP_UTF8, 0, url, -1, wurl, 900);
+    else wurl[0] = 0;
     memset(&ie, 0, sizeof(ie));
-    if (WinHttpGetIEProxyConfigForCurrentUser(&ie) && ie.lpszProxy) {
-        WCHAR wp[300];
-        MultiByteToWideChar(CP_ACP, 0, "NoConnect", -1, wp, 300);
-        s = WinHttpOpen(wp, WINHTTP_ACCESS_TYPE_NAMED_PROXY, ie.lpszProxy,
-                        ie.lpszProxyBypass, 0);
+    if (wurl[0] && WinHttpGetIEProxyConfigForCurrentUser(&ie)) {
+        if (ie.lpszProxy) {
+            s = WinHttpOpen(wp, WINHTTP_ACCESS_TYPE_NAMED_PROXY, ie.lpszProxy,
+                            ie.lpszProxyBypass, 0);
+        } else if (ie.lpszAutoConfigUrl || ie.fAutoDetect) {
+            HINTERNET tmp = WinHttpOpen(wp, WINHTTP_ACCESS_TYPE_NO_PROXY,
+                                        WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+            if (tmp) {
+                WINHTTP_AUTOPROXY_OPTIONS ao;
+                WINHTTP_PROXY_INFO pi;
+                memset(&ao, 0, sizeof(ao));
+                memset(&pi, 0, sizeof(pi));
+                if (ie.lpszAutoConfigUrl) {
+                    ao.dwFlags = WINHTTP_AUTOPROXY_CONFIG_URL;
+                    ao.lpszAutoConfigUrl = ie.lpszAutoConfigUrl;
+                } else {
+                    ao.dwFlags = WINHTTP_AUTOPROXY_AUTO_DETECT;
+                    ao.dwAutoDetectFlags = WINHTTP_AUTO_DETECT_TYPE_DHCP |
+                                           WINHTTP_AUTO_DETECT_TYPE_DNS_A;
+                }
+                ao.fAutoLogonIfChallenged = TRUE;
+                if (WinHttpGetProxyForUrl(tmp, wurl, &ao, &pi)) {
+                    if (pi.dwAccessType == WINHTTP_ACCESS_TYPE_NAMED_PROXY && pi.lpszProxy) {
+                        s = WinHttpOpen(wp, WINHTTP_ACCESS_TYPE_NAMED_PROXY,
+                                        pi.lpszProxy, pi.lpszProxyBypass, 0);
+                        WinHttpCloseHandle(tmp);
+                        tmp = NULL;
+                    } else {
+                        s = tmp;       /* direct */
+                        tmp = NULL;
+                    }
+                    if (pi.lpszProxy) GlobalFree(pi.lpszProxy);
+                    if (pi.lpszProxyBypass) GlobalFree(pi.lpszProxyBypass);
+                }
+                if (tmp) WinHttpCloseHandle(tmp);
+            }
+        }
     }
     if (ie.lpszProxy) GlobalFree(ie.lpszProxy);
     if (ie.lpszProxyBypass) GlobalFree(ie.lpszProxyBypass);
     if (ie.lpszAutoConfigUrl) GlobalFree(ie.lpszAutoConfigUrl);
-    if (!s) {
-        WCHAR wp[300];
-        MultiByteToWideChar(CP_ACP, 0, "NoConnect", -1, wp, 300);
+    if (!s)
         s = WinHttpOpen(wp, WINHTTP_ACCESS_TYPE_NO_PROXY, WINHTTP_NO_PROXY_NAME,
                         WINHTTP_NO_PROXY_BYPASS, 0);
-    }
     if (s) {
-        DWORD proto = 0x00000800u | 0x00000008u | 0x00000004u;   /* TLS 1.2 + 1.1 + 1.0 */
+        DWORD proto = 0x00000800u;   /* TLS 1.2 only: no TLS 1.0/1.1 downgrade */
         WinHttpSetOption(s, WINHTTP_OPTION_SECURE_PROTOCOLS, &proto, (DWORD)sizeof(proto));
         WinHttpSetTimeouts(s, 10000, 15000, 120000, 120000);
     }
@@ -6959,6 +7250,18 @@ static int upd_json_str(const char *json, const char *key, char *out, int cap)
     return n > 0;
 }
 
+static int upd_url_ok(const char *u)
+{
+    static const char pfx[] = "https://github.com/mitarsis/No-Connect/";
+    return u && _strnicmp(u, pfx, (int)sizeof(pfx) - 1) == 0;
+}
+
+static const char *upd_env_url(void)
+{
+    const char *e = getenv("MESHCORE_UPDATE_URL");
+    return (g_allow_multi && e && e[0]) ? e : NULL;
+}
+
 static DWORD WINAPI upd_thread(LPVOID arg)
 {
     upd_result *r = (upd_result *)arg;
@@ -6967,11 +7270,11 @@ static DWORD WINAPI upd_thread(LPVOID arg)
     WCHAR whost[140], wpath[512];
     HINTERNET sess = NULL, conn = NULL;
     const char *env;
-    body = (char *)malloc(65536);
     if (!r) return 0;
+    body = (char *)malloc(65536);
     if (!body) goto done;
     body[0] = 0;
-    env = getenv("MESHCORE_UPDATE_URL");
+    env = upd_env_url();
     if (env && env[0]) {
         snprintf(url, sizeof(url), "%s", env);
     } else {
@@ -7003,7 +7306,7 @@ static DWORD WINAPI upd_thread(LPVOID arg)
         MultiByteToWideChar(CP_UTF8, 0, slash, -1, wpath, 512);
     }
     MultiByteToWideChar(CP_UTF8, 0, host, -1, whost, 140);
-    sess = wh_session();
+    sess = wh_session_for(url);
     if (!sess) goto done;
     conn = WinHttpConnect(sess, whost, (INTERNET_PORT)port, 0);
     if (!conn) goto done;
@@ -7015,7 +7318,9 @@ static DWORD WINAPI upd_thread(LPVOID arg)
         if (wh_req(conn, secure, L"GET", wpath, hdrs, NULL, NULL, 0, body, 65536, NULL, 0, &status)
             && status == 200) {
             if (upd_json_str(body, "tag_name", r->tag, (int)sizeof(r->tag))) {
-                if (!upd_json_str(body, "html_url", r->url, (int)sizeof(r->url)))
+                const char *uovr = upd_env_url();
+                if (!upd_json_str(body, "html_url", r->url, (int)sizeof(r->url)) ||
+                    (!(uovr && uovr[0]) && !upd_url_ok(r->url)))
                     snprintf(r->url, sizeof(r->url),
                              "https://github.com/mitarsis/No-Connect/releases/latest");
                 r->ok = 1;
@@ -7083,7 +7388,7 @@ static DWORD WINAPI up_thread(LPVOID arg)
     if (rr != 1) { res = rr; goto done; }
     up_ext(j->file, ext, ctype);
 
-    sess = wh_session();
+    sess = wh_session_for(g_up_base);
     if (!sess) { res = -4; goto done; }
     {   char host[160];
         int secure = 0, port = 80;
@@ -11524,6 +11829,8 @@ static int      g_paneChatL = 0;     /* chat pane bounds inside the list panel *
 static int      g_paneChatR = 0;
 static int      g_splitDrag = 0;
 static int      g_manual_off = 0;    /* user pressed disconnect: do not auto reconnect */
+static int      g_rc_t = 0, g_rc_fails = 0, g_rc_need = 2, g_rc_shown = -1;
+static char     g_rc_key[256] = "";
 static int      g_sync_inflight = 0; /* a contact list stream is being received */
 
 /* a window-draft change (close, send, toggle) reaches an existing pane tab of the same
@@ -12441,6 +12748,33 @@ static void hist_stamp(const char *line, WCHAR *out, int outn, int *day)
     }
     swprintf(out, outn, L"(%c%c:%c%c:%c%c)", line[11], line[12], line[14], line[15], line[17], line[18]);
     if (day) *day = y * 10000 + m * 100 + d;
+}
+
+/* Channel dates in the UI are arrival time, not the sender's clock: one node with a wrong
+   clock used to stamp a message "18 Dec" into a 29 Dec conversation and move the date
+   separator backwards. New records carry HIST_RX_SEP with the local receive time; older
+   records keep the stored stamp but are clamped to the previous displayed line so an old
+   wrong date cannot jump the separator back. Dedup keys still use the sender ts. */
+static void hist_display_time(const char *line, unsigned int rx_ts, unsigned int *last,
+                              unsigned int *out_ts, WCHAR *out, int outn, int *day)
+{
+    unsigned int now = (unsigned int)time(NULL);
+    unsigned int ts = rx_ts ? rx_ts : hist_line_ts(line);
+    time_t t;
+    struct tm *lt;
+    out[0] = 0;
+    if (day) *day = 0;
+    if (out_ts) *out_ts = 0;
+    if (ts && ts > now + 300u) ts = now;
+    if (last && *last && ts < *last) ts = *last;
+    if (!ts) { hist_stamp(line, out, outn, day); return; }
+    t = (time_t)ts;
+    lt = localtime(&t);
+    if (!lt) { hist_stamp(line, out, outn, day); return; }
+    swprintf(out, outn, L"(%02d:%02d:%02d)", (int)lt->tm_hour, (int)lt->tm_min, (int)lt->tm_sec);
+    if (day) *day = (lt->tm_year + 1900) * 10000 + (lt->tm_mon + 1) * 100 + lt->tm_mday;
+    if (out_ts) *out_ts = ts;
+    if (last) *last = ts;
 }
 
 /* the channel view lives in the Messages tab and had no size control at all: the log font
@@ -16143,6 +16477,7 @@ static mt_city_t g_mt_city[MT_MAX_CITIES];
 static int g_mt_city_n = 0;
 static mt_chan_t g_mt_chan[MT_MAX_CHANS];
 static int g_mt_n = 0;
+static unsigned int g_mt_seq = 0, g_mt_latest[2] = {0, 0};
 static int g_mt_sel_city = -1;
 static HWND g_mt_win = NULL, g_mt_combo = NULL, g_mt_list = NULL, g_mt_status = NULL;
 static const unsigned char g_mt_pubkey[16] = {
@@ -16153,8 +16488,8 @@ static const unsigned char g_mt_pubkey[16] = {
 static void query_channels(void);
 static void refresh_chan_combo_soon(void);
 
-typedef struct { int kind; char region[8]; HWND hwnd; } mt_req_t;
-typedef struct { int kind; int ok; int status; char *body; } mt_res_t;
+typedef struct { int kind; char region[8]; HWND hwnd; unsigned int id; } mt_req_t;
+typedef struct { int kind; int ok; int status; char *body; unsigned int id; } mt_res_t;
 
 /* GET one JSON document from meshcoretel.ru on a worker thread; the answer is posted back */
 static DWORD WINAPI mt_worker(LPVOID arg)
@@ -16172,17 +16507,25 @@ static DWORD WINAPI mt_worker(LPVOID arg)
     buf = (char *)malloc((size_t)cap);
     if (!res || !buf) { free(rq); free(res); free(buf); return 0; }
     res->kind = rq->kind;
-    sess = wh_session();
-    if (sess) {
-        MultiByteToWideChar(CP_ACP, 0, "meshcoretel.ru", -1, whost, 64);
-        conn = WinHttpConnect(sess, whost, 443, 0);
+    res->id = rq->id;
+    {   char apath[240], aurl[320];
+        if (rq->kind == 0)
+            strcpy(apath, "/api/regions/catalog?region_code=null");
+        else
+            _snprintf(apath, sizeof(apath),
+                      "/api/channels/page?limit=100&offset=0&summary_only=true&region_code=%s",
+                      rq->region);
+        apath[sizeof(apath) - 1] = 0;
+        _snprintf(aurl, sizeof(aurl), "https://meshcoretel.ru%s", apath);
+        aurl[sizeof(aurl) - 1] = 0;
+        sess = wh_session_for(aurl);
+        if (sess) {
+            MultiByteToWideChar(CP_ACP, 0, "meshcoretel.ru", -1, whost, 64);
+            conn = WinHttpConnect(sess, whost, 443, 0);
+        }
+        MultiByteToWideChar(CP_ACP, 0, apath, -1, wpath, 256);
     }
     if (conn) {
-        if (rq->kind == 0)
-            wcscpy(wpath, L"/api/regions/catalog?region_code=null");
-        else
-            swprintf(wpath, 256, L"/api/channels/page?limit=100&offset=0&summary_only=true&region_code=%hs",
-                     rq->region);
         {   DWORD st = 0;
             if (wh_req(conn, 1, L"GET", wpath, "Accept: application/json", NULL, NULL, 0,
                        buf, cap, NULL, 0, &st)) {
@@ -16196,10 +16539,8 @@ static DWORD WINAPI mt_worker(LPVOID arg)
     if (sess) WinHttpCloseHandle(sess);
     free(buf);
     free(rq);
-    if (res->ok && hw && IsWindow(hw)) {
-        PostMessageW(hw, WM_APP_MT, 0, (LPARAM)res);
+    if (hw && IsWindow(hw) && PostMessageW(hw, WM_APP_MT, 0, (LPARAM)res))
         return 0;
-    }
     free(res->body);
     free(res);
     return 0;
@@ -16212,6 +16553,8 @@ static void mt_fetch(HWND hwnd, int kind, const char *region)
     if (!rq) return;
     rq->kind = kind;
     rq->hwnd = hwnd;
+    rq->id = ++g_mt_seq;
+    if (kind == 0 || kind == 1) g_mt_latest[kind & 1] = rq->id;
     if (region) { strncpy(rq->region, region, 7); rq->region[7] = 0; }
     th = CreateThread(NULL, 0, mt_worker, rq, 0, NULL);
     if (th) CloseHandle(th); else free(rq);
@@ -16485,7 +16828,11 @@ static LRESULT CALLBACK MTProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     case WM_APP_MT: {
         mt_res_t *res = (mt_res_t *)lp;
         if (res) {
-            if (res->kind == 0) {
+            int stale = (res->kind != 0 && res->kind != 1) ||
+                        res->id != g_mt_latest[res->kind & 1];
+            if (stale) {
+                /* a newer request for this list was issued; drop the old answer */
+            } else if (res->kind == 0) {
                 if (res->ok) {
                     mt_parse_catalog(res->body ? res->body : "");
                     mt_fill_cities();
@@ -17444,7 +17791,7 @@ static int   g_switch_prev_usecom = 0, g_switch_prev_useble = 0, g_switch_prev_h
 static char  g_switch_prev_com[16] = "", g_switch_prev_bledev[64] = "", g_switch_prev_blepin[16] = "";
 static HMENU g_hNodeMenu = NULL;
 
-static void save_my_contacts(void);   /* forward: a new node rewrites the ini */
+static int  save_my_contacts(void);   /* forward: a new node rewrites the ini */
 static void settings_known_fill(void); /* forward: keep the saved-node list in step */
 
 /* remember how the last attempt on that endpoint went: the menu shows it, so a person can
@@ -17835,7 +18182,7 @@ static int hex_decode(const char *str, unsigned char *out, int cap);
 static void load_my_contacts(void)
 {
     FILE *f = wfopen_m(g_ini_w, "r");
-    char line[1024];
+    char line[2048];
     int saw_notify = 0;
     g_mycon_n = 0;
     g_rules_n = 0;
@@ -17867,9 +18214,8 @@ static void load_my_contacts(void)
             continue;
         }
         if (strncmp(line, "blepin=", 7) == 0) {
-            char *v = line + 7;
-            int n = (int)strlen(v);
-            while (n > 0 && (v[n - 1] == '\r' || v[n - 1] == '\n')) v[--n] = 0;
+            char v[64];
+            ini_sec_get("blepin", line + 7, v, (int)sizeof(v));
             snprintf(g_ble_pin, sizeof(g_ble_pin), "%s", v);
             continue;
         }
@@ -17879,12 +18225,11 @@ static void load_my_contacts(void)
             continue;
         }
         if (strncmp(line, "hubnodes=", 9) == 0) {
-            char *v = line + 9;
-            int n = (int)strlen(v);
-            while (n > 0 && (v[n - 1] == '\r' || v[n - 1] == '\n')) v[--n] = 0;
+            char v[1024];
+            ini_sec_get("hubnodes", line + 9, v, (int)sizeof(v));
             strncpy(g_hub_nodes_cfg, v, sizeof(g_hub_nodes_cfg) - 1);
             g_hub_nodes_cfg[sizeof(g_hub_nodes_cfg) - 1] = 0;
-            {   char safe[640];
+            {   char safe[1280];
                 redact_pin_params(g_hub_nodes_cfg, safe, (int)sizeof(safe));
                 log_msg("conn: hubnodes='%s'", safe);
             }
@@ -17901,9 +18246,12 @@ static void load_my_contacts(void)
                     key[j] = (unsigned char)strtoul(hx, NULL, 16);
                 }
                 if (g_room_pw_n < ROOM_PW_MAX) {
-                    char *v = eq + 1;
-                    int n = (int)strlen(v);
-                    while (n > 0 && (v[n-1] == '\r' || v[n-1] == '\n')) v[--n] = 0;
+                    char v[96], sk[40];
+                    int n;
+                    _snprintf(sk, sizeof(sk), "roompwd.%.12s", line + 8);
+                    sk[sizeof(sk) - 1] = 0;
+                    ini_sec_get(sk, eq + 1, v, (int)sizeof(v));
+                    n = (int)strlen(v);
                     memcpy(g_room_pw[g_room_pw_n].key, key, 6);
                     strncpy(g_room_pw[g_room_pw_n].pwd, v, sizeof(g_room_pw[0].pwd) - 1);
                     g_room_pw[g_room_pw_n].pwd[sizeof(g_room_pw[0].pwd) - 1] = 0;
@@ -17915,18 +18263,16 @@ static void load_my_contacts(void)
             continue;
         }
         if (strncmp(line, "roompwd=", 8) == 0) {
-            char *v = line + 8;
-            int n = (int)strlen(v);
-            while (n > 0 && (v[n-1] == '\r' || v[n-1] == '\n')) v[--n] = 0;
+            char v[96];
+            ini_sec_get("roompwd", line + 8, v, (int)sizeof(v));
             strncpy(g_rc_last_pwd, v, sizeof(g_rc_last_pwd) - 1);
             g_rc_last_pwd[sizeof(g_rc_last_pwd) - 1] = 0;
-            log_msg("room: last password restored (%d chars)", n);
+            log_msg("room: last password restored (%d chars)", (int)strlen(v));
             continue;
         }
         if (strncmp(line, "roomguest=", 10) == 0) {
-            char *v = line + 10;
-            int n = (int)strlen(v);
-            while (n > 0 && (v[n-1] == '\r' || v[n-1] == '\n')) v[--n] = 0;
+            char v[96];
+            ini_sec_get("roomguest", line + 10, v, (int)sizeof(v));
             strncpy(g_ow_guest, v, sizeof(g_ow_guest) - 1);
             g_ow_guest[sizeof(g_ow_guest) - 1] = 0;
             log_msg("room: guest password restored");
@@ -18180,12 +18526,23 @@ static void load_my_contacts(void)
         if (strncmp(line, "chanv.", 6) == 0) {
             char *dot = strchr(line + 6, '.');
             char *eq = strchr(line + 6, '=');
-            if (dot && eq && dot - (line + 6) == 32 && eq > dot) {
-                char hx[33];
+            if (dot && eq && eq > dot) {
                 unsigned char id[16];
-                memcpy(hx, line + 6, 32);
-                hx[32] = 0;
-                if (hex_decode(hx, id, 16) == 16) {
+                int idok = 0;
+                if (line[6] == 'v' && vault_active()) {
+                    char skey[40], sv[40];
+                    int idx = atoi(line + 7);
+                    _snprintf(skey, sizeof(skey), "chanv.v%d.id", idx);
+                    skey[sizeof(skey) - 1] = 0;
+                    if (idx >= 0 && vault_get_secret(skey, sv, (int)sizeof(sv)) &&
+                        hex_decode(sv, id, 16) == 16) idok = 1;
+                } else if (dot - (line + 6) == 32) {
+                    char hx[33];
+                    memcpy(hx, line + 6, 32);
+                    hx[32] = 0;
+                    if (hex_decode(hx, id, 16) == 16) idok = 1;
+                }
+                if (idok) {
                     int vk = vsave_slot(id);
                     if (vk >= 0) {
                         if (!g_vsave[vk].used) {
@@ -18207,22 +18564,22 @@ static void load_my_contacts(void)
             continue;
         }
         if (strncmp(line, "view=", 5) == 0) {
+            char v[64];
             int j = 0;
-            while (line[5 + j] && line[5 + j] != '\r' && line[5 + j] != '\n' && j < 32) {
-                g_want_view_hex[j] = line[5 + j];
-                j++;
-            }
+            ini_sec_get("view", line + 5, v, (int)sizeof(v));
+            while (v[j] && j < 32) { g_want_view_hex[j] = v[j]; j++; }
             g_want_view_hex[j] = 0;
             continue;
         }
         if (strncmp(line, "chanid.", 7) == 0) {
             int slot = atoi(line + 7);
             char *eq = strchr(line + 7, '=');
-            char hx[40];
-            if (eq && slot >= 0 && slot < MAX_CHANS && strlen(eq + 1) >= 32) {
-                memcpy(hx, eq + 1, 32);
-                hx[32] = 0;
-                if (hex_decode(hx, g_chan_savedid[slot], 16) == 16)
+            if (eq && slot >= 0 && slot < MAX_CHANS) {
+                char hx[64], sk[32];
+                _snprintf(sk, sizeof(sk), "chanid.%d", slot);
+                sk[sizeof(sk) - 1] = 0;
+                ini_sec_get(sk, eq + 1, hx, (int)sizeof(hx));
+                if (strlen(hx) >= 32 && hex_decode(hx, g_chan_savedid[slot], 16) == 16)
                     g_chan_savedid_have[slot] = 1;
             }
             continue;
@@ -18275,6 +18632,11 @@ static void load_my_contacts(void)
         if (strncmp(line, "checkupd=", 9) == 0) {
             g_check_upd = atoi(line + 9) ? 1 : 0;
             log_msg("update: startup check=%d from ini", g_check_upd);
+            continue;
+        }
+        if (strncmp(line, "crashdump=", 10) == 0) {
+            g_crash_dump = atoi(line + 10) ? 1 : 0;
+            log_msg("crash: minidump=%d from ini", g_crash_dump);
             continue;
         }
         if (strncmp(line, "updseen=", 8) == 0) {
@@ -18406,12 +18768,9 @@ static void load_my_contacts(void)
             continue;
         }
         if (strncmp(line, "directblepin=", 13) == 0) {
-            int j = 0;
-            char *v = line + 13;
-            while (v[j] && v[j] != '\r' && v[j] != '\n' && j < (int)sizeof(g_direct_ble_pin) - 1) {
-                g_direct_ble_pin[j] = v[j]; j++;
-            }
-            g_direct_ble_pin[j] = 0;
+            char v[64];
+            ini_sec_get("directblepin", line + 13, v, (int)sizeof(v));
+            snprintf(g_direct_ble_pin, sizeof(g_direct_ble_pin), "%s", v);
             continue;
         }
         if (strncmp(line, "port=", 5) == 0) {
@@ -18473,7 +18832,7 @@ static void load_my_contacts(void)
 
 /* writes the whole ini: connection, settings, my contacts, and the UI state (window rect,
    tab, split, per-channel mute/pin and unread) */
-static void save_my_contacts(void)
+static int save_my_contacts(void)
 {
     WCHAR wtmp[MAX_PATH];
     FILE *f;
@@ -18481,19 +18840,31 @@ static void save_my_contacts(void)
     static const char *dg = "0123456789abcdef";
     swprintf(wtmp, MAX_PATH, L"%s.new", g_ini_w);
     f = wfopen_m(wtmp, "w");
-    if (!f) { log_msg("ini: cannot write %s", g_ini_path); return; }
+    if (!f) { log_msg("ini: cannot write %s", g_ini_path); return 0; }
     fprintf(f, "usecom=%d\n", g_use_com);
     fprintf(f, "useble=%d\n", g_use_ble);
     fprintf(f, "bledev=%s\n", g_ble_dev);
-    fprintf(f, "blepin=%s\n", g_ble_pin);
+    if (vault_active()) {
+        vault_set_secret("blepin", g_ble_pin);
+        fprintf(f, "blepin=%s\n", g_ble_pin[0] ? "@vault" : "");
+    } else {
+        fprintf(f, "blepin=%s\n", g_ble_pin);
+    }
     fprintf(f, "bleport=%d\n", g_ble_port);
     fprintf(f, "com=%s\n", g_com_name);
     fprintf(f, "host=%s\n", g_host);
     fprintf(f, "port=%d\n", g_port);
     if (g_direct_host[0]) fprintf(f, "directhost=%s\ndirectport=%d\n", g_direct_host, g_direct_port);
     if (g_direct_usecom) fprintf(f, "directusecom=1\ndirectcom=%s\n", g_direct_com);
-    if (g_direct_useble) fprintf(f, "directuseble=1\ndirectbledev=%s\ndirectblepin=%s\n",
-                                 g_direct_ble_dev, g_direct_ble_pin);
+    if (g_direct_useble) {
+        fprintf(f, "directuseble=1\ndirectbledev=%s\n", g_direct_ble_dev);
+        if (vault_active()) {
+            vault_set_secret("directblepin", g_direct_ble_pin);
+            fprintf(f, "directblepin=%s\n", g_direct_ble_pin[0] ? "@vault" : "");
+        } else {
+            fprintf(f, "directblepin=%s\n", g_direct_ble_pin);
+        }
+    }
     if (g_hub_off) fprintf(f, "huboff=1\n");
     if (g_hub_identity) fprintf(f, "hubid=1\n");
     if (g_hub_ack) fprintf(f, "huback=1\n");
@@ -18502,7 +18873,16 @@ static void save_my_contacts(void)
     if (g_hub_chanvia[0]) fprintf(f, "hubchanvia=%s\n", g_hub_chanvia);
     for (ni = 0; ni < g_nodes_n; ni++)
         fprintf(f, "saved=%s|%s|%d\n", g_nodes[ni].name, g_nodes[ni].host, g_nodes[ni].port);
-    if (g_hub_nodes_cfg[0]) fprintf(f, "hubnodes=%s\n", g_hub_nodes_cfg);
+    if (g_hub_nodes_cfg[0]) {
+        if (vault_active()) {
+            vault_set_secret("hubnodes", g_hub_nodes_cfg);
+            fprintf(f, "hubnodes=@vault\n");
+        } else {
+            fprintf(f, "hubnodes=%s\n", g_hub_nodes_cfg);
+        }
+    } else if (vault_active()) {
+        vault_set_secret("hubnodes", "");
+    }
     fprintf(f, "scope=%s\n", g_scope);
     fprintf(f, "notify=%d\n", g_notify_mode == NOTIFY_VISUAL ? 1 : 0);
     fprintf(f, "advh=%d\n", g_adv_hours);
@@ -18518,7 +18898,12 @@ static void save_my_contacts(void)
             }
             vh[32] = 0;
         }
-        fprintf(f, "view=%s\n", vh);
+        if (vault_active()) {
+            vault_set_secret("view", vh);
+            fprintf(f, "view=%s\n", vh[0] ? "@vault" : "");
+        } else {
+            fprintf(f, "view=%s\n", vh);
+        }
         vchan_stash_all();
         for (li = 0; li < VCHAN_SAVED; li++) {
             char hx[33];
@@ -18530,8 +18915,17 @@ static void save_my_contacts(void)
             }
             hx[32] = 0;
             fl = (g_vsave[li].mute ? 1 : 0) | (g_vsave[li].pinned ? 2 : 0);
-            if (fl) fprintf(f, "chanv.%s.flags=%d\n", hx, fl);
-            if (g_vsave[li].unread > 0) fprintf(f, "chanv.%s.unread=%d\n", hx, (int)g_vsave[li].unread);
+            if (vault_active()) {
+                char sk[40];
+                _snprintf(sk, sizeof(sk), "chanv.v%d.id", li);
+                sk[sizeof(sk) - 1] = 0;
+                vault_set_secret(sk, hx);
+                if (fl) fprintf(f, "chanv.v%d.flags=%d\n", li, fl);
+                if (g_vsave[li].unread > 0) fprintf(f, "chanv.v%d.unread=%d\n", li, (int)g_vsave[li].unread);
+            } else {
+                if (fl) fprintf(f, "chanv.%s.flags=%d\n", hx, fl);
+                if (g_vsave[li].unread > 0) fprintf(f, "chanv.%s.unread=%d\n", hx, (int)g_vsave[li].unread);
+            }
         }
     }
     fprintf(f, "chatfont=%d\n", g_chat_font_step);
@@ -18567,15 +18961,35 @@ static void save_my_contacts(void)
     fprintf(f, "framedump=%d\n", g_frame_dump);
     fprintf(f, "hidechanmeta=%d\n", g_hide_chan_meta);
     fprintf(f, "uploadhost=%d\n", g_up_host);
-    fprintf(f, "roompwd=%s\n", g_rc_last_pwd);
-    {   int i;
-        for (i = 0; i < g_room_pw_n; i++)
-            fprintf(f, "roompwd.%02x%02x%02x%02x%02x%02x=%s\n",
-                    g_room_pw[i].key[0], g_room_pw[i].key[1], g_room_pw[i].key[2],
-                    g_room_pw[i].key[3], g_room_pw[i].key[4], g_room_pw[i].key[5],
-                    g_room_pw[i].pwd);
+    if (vault_active()) {
+        vault_set_secret("roompwd", g_rc_last_pwd);
+        fprintf(f, "roompwd=%s\n", g_rc_last_pwd[0] ? "@vault" : "");
+    } else {
+        fprintf(f, "roompwd=%s\n", g_rc_last_pwd);
     }
-    if (g_ow_guest[0]) fprintf(f, "roomguest=%s\n", g_ow_guest);
+    {   int i;
+        for (i = 0; i < g_room_pw_n; i++) {
+            char sk[40];
+            _snprintf(sk, sizeof(sk), "roompwd.%02x%02x%02x%02x%02x%02x",
+                      g_room_pw[i].key[0], g_room_pw[i].key[1], g_room_pw[i].key[2],
+                      g_room_pw[i].key[3], g_room_pw[i].key[4], g_room_pw[i].key[5]);
+            sk[sizeof(sk) - 1] = 0;
+            if (vault_active()) {
+                vault_set_secret(sk, g_room_pw[i].pwd);
+                fprintf(f, "%s=%s\n", sk, g_room_pw[i].pwd[0] ? "@vault" : "");
+            } else {
+                fprintf(f, "%s=%s\n", sk, g_room_pw[i].pwd);
+            }
+        }
+    }
+    if (g_ow_guest[0] || vault_active()) {
+        if (vault_active()) {
+            vault_set_secret("roomguest", g_ow_guest);
+            fprintf(f, "roomguest=%s\n", g_ow_guest[0] ? "@vault" : "");
+        } else {
+            fprintf(f, "roomguest=%s\n", g_ow_guest);
+        }
+    }
     fprintf(f, "mapskin=%s\n", g_map_skin == 0 ? "classic"
             : g_map_skin == 1 ? "ingress" : "matrix");
     fprintf(f, "mapsweep=%d\n", g_map_sweep);
@@ -18649,7 +19063,15 @@ static void save_my_contacts(void)
                     hx[lj * 2 + 1] = dgl[g_legacy_secret[li][lj] & 0xF];
                 }
                 hx[32] = 0;
-                fprintf(f, "legacyowner.%d=%s\n", li, hx);   /* frozen legacy owners */
+                if (vault_active()) {
+                    char sk[40];
+                    _snprintf(sk, sizeof(sk), "legacyowner.%d", li);
+                    sk[sizeof(sk) - 1] = 0;
+                    vault_set_secret(sk, hx);
+                    fprintf(f, "legacyowner.%d=@vault\n", li);
+                } else {
+                    fprintf(f, "legacyowner.%d=%s\n", li, hx);   /* frozen legacy owners */
+                }
             }
             for (li = 0; li < MAX_CHANS; li++) {
                 char hx[33];
@@ -18659,23 +19081,39 @@ static void save_my_contacts(void)
                     hx[lj * 2 + 1] = dgl[g_chans[li].secret[lj] & 0xF];
                 }
                 hx[32] = 0;
-                fprintf(f, "chanid.%d=%s\n", li, hx);        /* whose flags/unread these are */
+                if (vault_active()) {
+                    char sk[40];
+                    _snprintf(sk, sizeof(sk), "chanid.%d", li);
+                    sk[sizeof(sk) - 1] = 0;
+                    vault_set_secret(sk, hx);
+                    fprintf(f, "chanid.%d=@vault\n", li);
+                } else {
+                    fprintf(f, "chanid.%d=%s\n", li, hx);        /* whose flags/unread these are */
+                }
             }
         }
         fprintf(f, "autobackup=%d\n", g_autobackup);
         fprintf(f, "checkupd=%d\n", g_check_upd);
+        if (g_crash_dump) fprintf(f, "crashdump=1\n");
         fprintf(f, "updseen=%s\n", g_upd_seen);
     }
     for (k = 0; k < g_mycon_n; k++) {
         for (j = 0; j < 6; j++) fprintf(f, "%c%c", dg[(g_mycon[k][j] >> 4) & 0xF], dg[g_mycon[k][j] & 0xF]);
         fputc('\n', f);
     }
+    if (vault_active() && !vault_save()) {
+        log_msg("vault: cannot save noconnect-vault.dat, ini not replaced");
+        fclose(f);
+        DeleteFileW(wtmp);
+        return 0;
+    }
     if (fclose(f) != 0 || !replace_new_file(wtmp, g_ini_w)) {
         DeleteFileW(wtmp);
         log_msg("ini: cannot replace %s", g_ini_path);
-        return;
+        return 0;
     }
     log_msg("mycontacts: saved %d", g_mycon_n);
+    return 1;
 }
 
 /* Switching channels used to rewrite the whole ini synchronously (temp file + replace) for
@@ -19527,13 +19965,15 @@ static int diag_write_file(void)
                 strncmp(line, "roompwd.", 8) == 0 ||
                 strncmp(line, "roomguest=", 10) == 0 ||
                 strncmp(line, "chanid.", 7) == 0 ||
+                strncmp(line, "view=", 5) == 0 ||
+                strncmp(line, "chanv.", 6) == 0 ||
                 strncmp(line, "legacyowner.", 12) == 0) {
                 int eq = (int)strcspn(line, "=");
                 fprintf(f, "%.*s=<redacted>\n", eq, line);
                 continue;
             }
             if (strncmp(line, "hubnodes=", 9) == 0) {
-                char safe[640];
+                char safe[1280];
                 redact_pin_params(line + 9, safe, (int)sizeof(safe));
                 fprintf(f, "hubnodes=%s", safe);
                 continue;
@@ -19705,12 +20145,20 @@ static int cache_write(const char *name, int with_channels)
                 c->name[0] ? c->name : "?");
     }
     if (with_channels) {
-        fprintf(f, "# channel <slot> <secret32hex> <name>\n");
+        fprintf(f, "# channel <slot> <secret32hex|@vault> <name>\n");
         for (i = 0; i < MAX_CHANS; i++) {
             char sec[33];
             if (!g_chans[i].known) continue;
             hex_encode(g_chans[i].secret, 16, sec);
-            fprintf(f, "channel %d %s %s\n", i, sec, g_chans[i].name);
+            if (vault_active()) {
+                char sk[40];
+                _snprintf(sk, sizeof(sk), "backup.chan.%d", i);
+                sk[sizeof(sk) - 1] = 0;
+                vault_set_secret(sk, sec);
+                fprintf(f, "channel %d @vault %s\n", i, g_chans[i].name);
+            } else {
+                fprintf(f, "channel %d %s %s\n", i, sec, g_chans[i].name);
+            }
         }
     }
     if (fclose(f) != 0 || !replace_new_file(wtmp, wpath)) {
@@ -19810,6 +20258,17 @@ static int cache_read(const char *name, int merge)
             char sec[40], nm[64];
             unsigned char key[16];
             have = sscanf(line + 8, "%d %39s %63[^\n]", &idx, sec, nm);
+            if (have >= 2 && idx >= 0 && idx < MAX_CHANS &&
+                strcmp(sec, "@vault") == 0 && vault_active()) {
+                char sk[40], sv[40];
+                _snprintf(sk, sizeof(sk), "backup.chan.%d", idx);
+                sk[sizeof(sk) - 1] = 0;
+                sv[0] = 0;
+                if (vault_get_secret(sk, sv, (int)sizeof(sv)) && strlen(sv) >= 32) {
+                    strncpy(sec, sv, sizeof(sec) - 1);
+                    sec[sizeof(sec) - 1] = 0;
+                }
+            }
             if (have >= 2 && idx >= 0 && idx < MAX_CHANS &&
                 hex_decode(sec, key, 16) == 16) {
                 int dst = idx, n = 0;
@@ -20168,6 +20627,7 @@ static void backup_restore_now(void)
     }
     if (ini_ok) {
         load_my_contacts();             /* connection, air rules, flags: as in the copy */
+        if (vault_active()) save_my_contacts();   /* move restored secrets into the vault */
         log_msg("backup: client settings restored; reconnect to apply the address");
     }
     tree_build_soon();
@@ -20191,7 +20651,7 @@ static void key_file_name(char *out, int cap)      /* the one canonical name nex
     out[i] = 0;
 }
 
-static int key_write_file(const unsigned char *k, int n)
+static int key_write_file_plain(const unsigned char *k, int n)
 {
     char name[64], path[MAX_PATH];
     WCHAR wpath[MAX_PATH], wtmp[MAX_PATH];
@@ -20220,8 +20680,19 @@ static int key_write_file(const unsigned char *k, int n)
     return 1;
 }
 
+static int key_write_file(const unsigned char *k, int n)
+{
+    if (vault_active()) {
+        if (!vault_set_identity(k, n)) { log_msg("key: vault refused identity"); return 0; }
+        if (!vault_save()) { log_msg("key: cannot save vault"); return 0; }
+        log_msg("key: %d bytes saved to vault", n);
+        return 1;
+    }
+    return key_write_file_plain(k, n);
+}
+
 /* the first line that is exactly 128 hex characters is the key; the header is ignored */
-static int key_read_file(unsigned char *out, int cap)
+static int key_read_file_plain(unsigned char *out, int cap)
 {
     char name[64], path[MAX_PATH], line[512];
     WCHAR wpath[MAX_PATH];
@@ -20247,6 +20718,38 @@ static int key_read_file(unsigned char *out, int cap)
     fclose(f);
     log_msg("key: %s has no %d-hex-character line", name, cap * 2);
     return 0;
+}
+
+static int key_read_file(unsigned char *out, int cap)
+{
+    if (vault_active()) {
+        unsigned char k[64];
+        if (cap != 64) return 0;
+        if (!vault_get_identity(k)) { log_msg("key: vault has no identity yet"); return 0; }
+        memcpy(out, k, 64);
+        SecureZeroMemory(k, sizeof(k));
+        return 64;
+    }
+    return key_read_file_plain(out, cap);
+}
+
+static void key_erase_plain_file(void)
+{
+    char name[64], path[MAX_PATH];
+    WCHAR wpath[MAX_PATH];
+    FILE *f;
+    key_file_name(name, (int)sizeof(name));
+    path_next_to_exe(path, wpath, name);
+    f = wfopen_m(wpath, "r+b");
+    if (f) {
+        unsigned char zero[512];
+        memset(zero, 0, sizeof(zero));
+        fwrite(zero, 1, sizeof(zero), f);
+        fflush(f);
+        fclose(f);
+    }
+    if (DeleteFileW(wpath)) log_msg("vault: plaintext identity file removed");
+    else if (f) log_msg("vault: could not remove plaintext identity file");
 }
 
 static void key_export_request(void)
@@ -20405,14 +20908,10 @@ static void room_status_apply(int ci, const unsigned char *p, int n)
     } else {
         /* no window yet: the UI thread opens one and prints the line (a status request used
            to open the chat this way with the text answer; the binary one must do the same) */
-        wcsncpy(g_status_line, wline, 1599);
-        g_status_line[1599] = 0;
-        PostMessageW(g_hwndMain, WM_APP + 15, (WPARAM)ci, 0);
+        post_status_line(ci, wline);
     }
-    if (g_ow_win && g_ow_ci == ci) {
-        room_owner_fill(ci);
-        InvalidateRect(g_ow_win, NULL, FALSE);
-    }
+    if (g_ow_win && g_ow_ci == ci && g_hwndMain)
+        PostMessageW(g_hwndMain, WM_APP + 101, (WPARAM)ci, 0);   /* UI thread refreshes the owner panel */
 }
 
 /* CMD_SEND_TRACE_PATH (0x24): [tag 4][auth 4][flags][path]. The path comes from the
@@ -21361,12 +21860,13 @@ static void check_pending_timeouts(void)
 }
 
 
-/* ---------- a dump for the next crash ----------
+/* ---------- a crash report for the next crash ----------
    Two crashes in COMCTL32 on 10.12.2026 left nothing to read: WER keeps its dumps in %TEMP%
-   and deletes them. This filter writes meshcore-crash-<stamp>.dmp (MiniDumpNormal, dbghelp is
-   loaded on demand so the build needs no import library) and a text file with the exception,
-   the faulting address as module+offset and a walk of the x86 frame chain - the text is
-   readable without a debugger. The filter returns CONTINUE_SEARCH: WER still runs. */
+   and deletes them. This filter writes a text file with the exception, the faulting address
+   as module+offset and a walk of the x86 frame chain - readable without a debugger and safe
+   to paste. A minidump (MiniDumpNormal, dbghelp loaded on demand) can contain message text,
+   keys and passwords, so it is opt-in via crashdump=1; the default is the text file only.
+   The filter returns CONTINUE_SEARCH: WER still runs. */
 
 #define CRASH_STACK_MAX 40
 
@@ -21451,15 +21951,24 @@ static LONG WINAPI crash_filter(EXCEPTION_POINTERS *ep)
     n += _snprintf(text + n, sizeof(text) - n,
                    "thread 0x%08x, process %u\r\n", (unsigned)GetCurrentThreadId(),
                    (unsigned)GetCurrentProcessId());
+    n += _snprintf(text + n, sizeof(text) - n,
+                   "dump %s\r\n", g_crash_dump
+                   ? "written (may contain message text and keys)"
+                   : "disabled by default (crashdump=1 opts in; a minidump may contain secrets)");
     text[sizeof(text) - 1] = 0;
-
     hf = CreateFileW(wtext, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
     if (hf != INVALID_HANDLE_VALUE) {
         DWORD wrote = 0;
         WriteFile(hf, text, (DWORD)strlen(text), &wrote, NULL);
         CloseHandle(hf);
     }
-    {   HMODULE dbg = LoadLibraryW(L"dbghelp.dll");
+    if (g_crash_dump) {   WCHAR sys[MAX_PATH], dpath[MAX_PATH + 16];
+        UINT sn = GetSystemDirectoryW(sys, MAX_PATH);
+        HMODULE dbg = NULL;
+        if (sn > 0 && sn < MAX_PATH) {
+            swprintf(dpath, MAX_PATH + 16, L"%s\\dbghelp.dll", sys);
+            dbg = LoadLibraryW(dpath);
+        }
         if (dbg) {
             typedef BOOL (WINAPI *mdw_t)(HANDLE, DWORD, HANDLE, DWORD, void *, void *, void *);
             mdw_t mdw = (mdw_t)(void *)GetProcAddress(dbg, "MiniDumpWriteDump");
@@ -22132,9 +22641,18 @@ static void hist_legacy_load(void)
             int slot;
             char hx[40];
             if (sscanf(line, "legacyowner.%d=%39s", &slot, hx) == 2 &&
-                slot >= 0 && slot < MAX_CHANS &&
-                hex_decode(hx, g_legacy_secret[slot], 16) == 16)
-                g_legacy_have[slot] = 1;
+                slot >= 0 && slot < MAX_CHANS) {
+                if (vault_active() && strcmp(hx, "@vault") == 0) {
+                    char vk[40], vb[40];
+                    _snprintf(vk, sizeof(vk), "legacyowner.%d", slot);
+                    vk[sizeof(vk) - 1] = 0;
+                    if (!vault_get_secret(vk, vb, (int)sizeof(vb))) vb[0] = 0;
+                    strncpy(hx, vb, 39);
+                    hx[39] = 0;
+                }
+                if (hex_decode(hx, g_legacy_secret[slot], 16) == 16)
+                    g_legacy_have[slot] = 1;
+            }
         }
         fclose(f);
     }
@@ -22248,6 +22766,7 @@ static void hist_count_write(void)
 #define HIST_HOPS_SEP 0x1e               /* after the hash: how many hops the message took */
 #define HIST_SIG_SEP  0x1c               /* after hops: snr4,rssi,has_rssi of the header reading */
 #define HIST_VIA_SEP  0x1b               /* after that: the hub node attribution, UTF-8 */
+#define HIST_RX_SEP   0x1a               /* last: local receive time (epoch) for the date header */
 
 /* A reply to a quote is one message with a line break in it. The history file is
    line-based, so a raw newline used to split the record: the reply became a broken
@@ -23034,6 +23553,9 @@ static void hist_keys_load(void)
             p3 = strchr(p2 + 1, '|'); if (!p3) continue;
             p4 = strchr(p3 + 1, '|'); if (!p4) continue;
             nl = strchr(p4 + 1, '\n'); if (nl) *nl = 0;
+            {   char *xs = strchr(p4 + 1, HIST_RX_SEP);
+                if (xs) *xs = 0;
+            }
             {   char *ss = strchr(p4 + 1, HIST_SIG_SEP);
                 if (ss) *ss = 0;
             }
@@ -23140,6 +23662,10 @@ static int hist_append_chan_hsv(int chan, const unsigned char *id, int kind, con
         }
         vs[vi] = 0;
         if (vi > 0) fprintf(f, "%c%s", HIST_VIA_SEP, vs);
+    }
+    {
+        unsigned int rx_ts = (unsigned int)time(NULL);
+        if (rx_ts) fprintf(f, "%c%u", HIST_RX_SEP, rx_ts);
     }
     fputc('\n', f);
     fclose(f);
@@ -23673,7 +24199,9 @@ static void hist_mark_first_unread(int idx)
 }
 
 static unsigned int g_hist_chan_ts = 0;    /* newest timestamp seen while replaying a channel */
-static char g_hist_dry_ts[20];             /* latest timestamp of the displayed tail (dry pass) */
+static char g_hist_dry_ts[20];             /* latest timestamp of the displayed tail */
+static unsigned int g_hist_disp_ts = 0;    /* display clock of the render pass */
+static unsigned int g_hist_disp_ts_dry = 0; /* display clock of the dry pass */
 
 static int hist_parse_chan(FILE *f, HWND hRich, int chan, int *skip, int dry, long end_off)
 {
@@ -23701,11 +24229,18 @@ static int hist_parse_chan(FILE *f, HWND hRich, int chan, int *skip, int dry, lo
             char h8[9];
             char via8[96];
             const char *body = p4 + 1;
+            unsigned int rx_ts = 0;
+            WCHAR d_wtm[64];
+            int d_day = 0;
+            unsigned int d_ts = 0;
             via8[0] = 0;
             nl = strchr(p4 + 1, '\n');
             if (nl) *nl = 0;
-            /* optional tails: hash (0x1F), hops (0x1E), via (0x1B); 0.1.35 records also
-               carried a signal field (0x1C) between the hops and the via, cut it too */
+            /* optional tails: hash (0x1F), hops (0x1E), via (0x1B), rx time (0x1A);
+               0.1.35 records also carried a signal field (0x1C) between hops and via */
+            {   char *xs = strchr(p4 + 1, HIST_RX_SEP);
+                if (xs) { *xs = 0; rx_ts = (unsigned int)strtoul(xs + 1, NULL, 10); }
+            }
             {   char *vs = strchr(p4 + 1, HIST_VIA_SEP);
                 if (vs) {
                     *vs = 0;
@@ -23791,10 +24326,21 @@ static int hist_parse_chan(FILE *f, HWND hRich, int chan, int *skip, int dry, lo
                 int rh = rule_hit(chan, who8, body, hops);
                 if (rh >= 0 || g_onlydm) continue;
             }
-            if (strlen(line) >= 19 && (g_hist_dry_ts[0] == 0 ||
-                strncmp(line, g_hist_dry_ts, 19) > 0)) {
-                memcpy(g_hist_dry_ts, line, 19);
-                g_hist_dry_ts[19] = 0;
+            hist_display_time(line, rx_ts, dry ? &g_hist_disp_ts_dry : &g_hist_disp_ts,
+                              &d_ts, d_wtm, 64, &d_day);
+            if (!dry && d_ts) {
+                time_t dt = (time_t)d_ts;
+                struct tm *dlt = localtime(&dt);
+                if (dlt) {
+                    char db[24];
+                    snprintf(db, sizeof(db), "%04d-%02d-%02d %02d:%02d:%02d",
+                             dlt->tm_year + 1900, dlt->tm_mon + 1, dlt->tm_mday,
+                             dlt->tm_hour, dlt->tm_min, dlt->tm_sec);
+                    if (!g_hist_dry_ts[0] || strncmp(db, g_hist_dry_ts, 19) > 0) {
+                        memcpy(g_hist_dry_ts, db, 19);
+                        g_hist_dry_ts[19] = 0;
+                    }
+                }
             }
             if (dry) { shown++; continue; }
             if (g_hist_unread_at == -2 && g_hist_seen == 0) {
@@ -23872,8 +24418,9 @@ static int hist_parse_chan(FILE *f, HWND hRich, int chan, int *skip, int dry, lo
                     strncpy(g_chan_restore_body, body, sizeof(g_chan_restore_body) - 1);
                     g_chan_restore_body[sizeof(g_chan_restore_body) - 1] = 0;
                 }
-                {   int hday = 0;
-                    hist_stamp(line, wtm, 64, &hday);
+                {   int hday = d_day;
+                    wcsncpy(wtm, d_wtm, 63);
+                    wtm[63] = 0;
                     g_line_hops = hops;
                     if (via8[0]) {
                         WCHAR wvia[64];
@@ -23923,6 +24470,8 @@ static void hist_load_chan(HWND hRich, int chan, int unread)
     hp_clear();
     shown_total = 0;
     g_hist_dry_ts[0] = 0;
+    g_hist_disp_ts = 0;
+    g_hist_disp_ts_dry = 0;
     /* Only a non-empty unread block needs the drawn-line count; with unread 0 the render
        pass alone supplies both the text and the newest timestamp, halving the replay. */
     if (unread > 0) {
@@ -23958,6 +24507,8 @@ static void hist_load_chan(HWND hRich, int chan, int unread)
         hist_mark_first_unread(-1);
     }
     hp_clear();                          /* one replay, one set of seen records */
+    g_hist_disp_ts = 0;
+    g_hist_dry_ts[0] = 0;
     skip = fallback ? skip0 : 0;
     swprintf(walt, MAX_PATH, L"%s.1", g_hist_w);
     f = wfopen_m(walt, "rb");
@@ -26921,6 +27472,9 @@ static void pal_scan_file(const WCHAR *path)
         if (memchr(p3 + 1, '?', (size_t)(p4 - p3 - 1)) ||
             !strncmp(p4 + 1, "unknown config:", 15) ||
             !strncmp(p4 + 1, "??:", 3)) continue;
+        {   char *xs = strchr(p4 + 1, HIST_RX_SEP);
+            if (xs) *xs = 0;
+        }
         {   char *ss = strchr(p4 + 1, HIST_SIG_SEP);
             if (ss) *ss = 0;
         }
@@ -31733,8 +32287,7 @@ static void handle_packet(const unsigned char *p, int n)
                 swprintf(wline, 120, tr(L"\r\n\u0445\u0435\u0448\u0438: %hs"), hex);
                 wcsncat(wtext, wline, 899 - wcslen(wtext));
             }
-            wcscpy(g_status_line, wtext);
-            PostMessageW(g_hwndMain, WM_APP + 15, (WPARAM)g_trace_ci, 0);
+            post_status_line(g_trace_ci, wtext);
         }
         g_trace_tag = 0;
         trace_live_reset();
@@ -31759,11 +32312,12 @@ static void handle_packet(const unsigned char *p, int n)
         { int l = n - 8; if (l > (int)sizeof(txt) - 1) l = sizeof(txt) - 1; memcpy(txt, p + 8, l); txt[l] = 0; }
         log_msg("status from %s: %s", (ci >= 0) ? g_contacts[ci].name : "?", txt);
         if (ci >= 0) {
+            WCHAR wstat[1600];
             utf8_to_w(g_contacts[ci].name, wname, 64);
             utf8_to_w(txt, wtext, 1000);
-            swprintf(g_status_line, 1600,
+            swprintf(wstat, 1600,
                      tr(L"\u0441\u0442\u0430\u0442\u0443\u0441 \u043e\u0442 %s:\r\n%s"), wname, wtext);
-            PostMessageW(g_hwndMain, WM_APP + 15, (WPARAM)ci, 0);
+            post_status_line(ci, wstat);
         }
         g_status_ts = 0;
         break;
@@ -32203,6 +32757,7 @@ static DWORD WINAPI rx_thread(LPVOID unused)
         }
     }
     InterlockedExchange(&g_running, 0);
+    InterlockedIncrement(&g_link_gen);
     g_hb_tick = 0;
     log_msg("connection closed");
     /* A session that dies within a couple of seconds, before the node ever answered the
@@ -32219,8 +32774,7 @@ static DWORD WINAPI rx_thread(LPVOID unused)
     }
     g_link_ok = 0;
     txord_clear_all();
-    if (g_panelContacts) InvalidateRect(g_panelContacts, NULL, FALSE);       /* the self block */
-    if (g_panelMessages) InvalidateRect(g_panelMessages, NULL, FALSE);       /* the pane header */
+    if (g_hwndMain) PostMessageW(g_hwndMain, WM_APP + 23, 0, 0);   /* UI thread repaints the self block */
     set_status(0, tr(L"\u041d\u0435 \u0432 \u0441\u0435\u0442\u0438"));
     return 0;
 }
@@ -32236,7 +32790,9 @@ static void conn_finish(void);
 static int ble_cmd_prefix(WCHAR *out, int cap)
 {
     WCHAR env[1024];
-    DWORD n = GetEnvironmentVariableW(L"MESHCORE_BLE_EXE", env, 1024);
+    DWORD n;
+    if (!g_allow_multi) return 0;   /* test seam: only with --allow-multi */
+    n = GetEnvironmentVariableW(L"MESHCORE_BLE_EXE", env, 1024);
     if (n > 0 && n < 1024) {
         wcsncpy(out, env, (size_t)cap - 1);
         out[cap - 1] = 0;
@@ -32261,7 +32817,10 @@ static int ble_usable(void)
 static void ble_bridge_log_cb(const char *line, void *ctx)
 {
     (void)ctx;
-    if (strncmp(line, "listening", 9) == 0) InterlockedExchange(&g_ble_listening, 1);
+    if (strncmp(line, "listening", 9) == 0) {
+        InterlockedExchange(&g_ble_listening, 1);
+        if (g_hwndMain) PostMessageW(g_hwndMain, WM_APP + 103, 0, 0);
+    }
     if (line[0]) log_msg("ble-helper: %s", line);
 }
 
@@ -32296,7 +32855,7 @@ static DWORD WINAPI ble_reader_thread(LPVOID param)
 static void ble_helper_stop(void)
 {
     if (g_ble_bridge) {
-        ble_bridge_stop(g_ble_bridge, 1500);
+        ble_bridge_stop(g_ble_bridge, 300);   /* short wait; a stuck WinRT call detaches safely */
         g_ble_bridge = NULL;
     }
     g_ble_reader_stop = 1;
@@ -32919,12 +33478,11 @@ static void scan_start(void)
 static void link_stop_ex(int was_com, int wait_ms)
 {
     InterlockedExchange(&g_running, 0);
+    InterlockedIncrement(&g_link_gen);
     if (was_com) {
-        if (g_com != INVALID_HANDLE_VALUE) { CloseHandle(g_com); g_com = INVALID_HANDLE_VALUE; }
-    } else if (g_sock != INVALID_SOCKET) {
-        shutdown(g_sock, SD_BOTH);
-        closesocket(g_sock);
-        g_sock = INVALID_SOCKET;
+        com_close_locked();
+    } else {
+        sock_close_locked(1);
     }
     if (g_rx_thread) {
         if (WaitForSingleObject(g_rx_thread, (DWORD)wait_ms) != WAIT_OBJECT_0) {
@@ -32966,7 +33524,7 @@ static void try_connect(HWND hwnd)
         WCHAR wport[24];
         DCB dcb;
         COMMTIMEOUTS to;
-        if (g_com != INVALID_HANDLE_VALUE) { CloseHandle(g_com); g_com = INVALID_HANDLE_VALUE; }
+        com_close_locked();
         utf8_to_w(g_com_name, wport, 24);
         g_com = CreateFileW(wport, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
         if (g_com == INVALID_HANDLE_VALUE) {
@@ -32996,6 +33554,8 @@ static void try_connect(HWND hwnd)
         to.WriteTotalTimeoutConstant = 5000;    /* a stuck COM write is not an endless one */
         to.WriteTotalTimeoutMultiplier = 0;
         SetCommTimeouts(g_com, &to);
+        InterlockedIncrement(&g_link_gen);
+        g_serial_state = 1;
         {   /* same handshake as over TCP: without it a wired companion stays silent */
             unsigned char st[16];
             memset(st, 0x20, sizeof(st));
@@ -33005,7 +33565,6 @@ static void try_connect(HWND hwnd)
             send_frame(st, 13);
             log_msg("serial: handshake sent to %s", g_com_name);
         }
-        g_serial_state = 1;
         g_serial_tick = GetTickCount();
         g_com_pre_n = 0;
         return;                       /* the tick finishes: companion frames or console probe */
@@ -33021,17 +33580,14 @@ static void try_connect(HWND hwnd)
     memset(&sa, 0, sizeof(sa));
     sa.sin_family = AF_INET;
     if (g_use_ble) {
-        int i;
         if (!ble_helper_start()) {
             set_status(0, tr(L"\u041d\u0435 \u0432 \u0441\u0435\u0442\u0438"));
             return;
         }
-        /* the helper links to the radio first and only then binds its port, which can take
-           a second or two. A short wait covers the usual case; past that the tick finishes
-           the connect instead of freezing the window for two seconds. */
-        for (i = 0; i < 4 && !g_ble_listening; i++) Sleep(50);
+        /* The bridge logs "listening" from its worker thread; ble_bridge_log_cb posts
+           WM_APP+103 so the UI calls try_connect right away. No Sleep loop here. */
         if (!g_ble_listening) {
-            log_msg("ble: the Bluetooth LE bridge is not listening yet, the tick will connect");
+            log_msg("ble: the Bluetooth LE bridge is not listening yet, it will connect when ready");
             g_ble_pending = 1;
             return;
         }
@@ -33057,7 +33613,7 @@ static void try_connect(HWND hwnd)
         if (e != WSAEWOULDBLOCK && e != WSAEINPROGRESS && e != WSAEALREADY) {
             log_msg("connect failed, err=%d", e);
             node_mark(g_host, g_port, 0);
-            closesocket(g_sock); g_sock = INVALID_SOCKET;
+            sock_close_locked(0);
             set_status(0, tr(L"\u041d\u0435 \u0432 \u0441\u0435\u0442\u0438"));
             return;
         }
@@ -33087,7 +33643,7 @@ static void usb_reset_node(void)
     if (MessageBoxW(g_hwndMain, text, tr(L"\u041f\u0435\u0440\u0435\u0437\u0430\u0433\u0440\u0443\u0437\u043a\u0430 \u043f\u043e USB"),
                     MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES)
         return;
-    if (g_com != INVALID_HANDLE_VALUE) { CloseHandle(g_com); g_com = INVALID_HANDLE_VALUE; }
+    com_close_locked();
     h = CreateFileW(wport, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
     if (h == INVALID_HANDLE_VALUE) {
         log_msg("usb reset: cannot open %s (err=%u)", g_com_name, (unsigned)GetLastError());
@@ -35351,6 +35907,9 @@ static void gs_scan_file(const WCHAR *path, const WCHAR *wq)
         if (memchr(p3 + 1, '?', (size_t)(p4 - p3 - 1)) ||
             !strncmp(p4 + 1, "unknown config:", 15) ||
             !strncmp(p4 + 1, "??:", 3)) continue;
+        {   char *xs = strchr(p4 + 1, HIST_RX_SEP);
+            if (xs) *xs = 0;
+        }
         {   char *ss = strchr(p4 + 1, HIST_SIG_SEP);
             if (ss) *ss = 0;
         }
@@ -35997,6 +36556,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
            clears the stale "no link" header after a reconnect. It has to be the UI thread. */
         if (g_panelContacts) RedrawWindow(g_panelContacts, NULL, NULL,
                                           RDW_INVALIDATE | RDW_UPDATENOW | RDW_ALLCHILDREN);
+        if (g_panelMessages) InvalidateRect(g_panelMessages, NULL, FALSE);
         return 0;
     case WM_APP + 14:                       /* reader thread asks for a chat window */
         open_chat((int)wp);
@@ -36008,10 +36568,29 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     }
     case WM_APP + 15: {                     /* status text to show in that contact's chat */
         int ci = (int)wp;
+        WCHAR *text = (WCHAR *)lp;
         open_chat(ci);
-        if (ci >= 0 && ci < g_contacts_n) {
-            chat_line(g_chats[ci].hwndRich, NULL, g_status_line, 2);
-            if (g_paneMode) pane_tabs_line(ci, NULL, g_status_line, 2);
+        if (text) {
+            if (ci >= 0 && ci < g_contacts_n) {
+                chat_line(g_chats[ci].hwndRich, NULL, text, 2);
+                if (g_paneMode) pane_tabs_line(ci, NULL, text, 2);
+            }
+            free(text);
+        }
+        return 0;
+    }
+    case WM_APP + 103:                      /* BLE bridge reported "listening" */
+        if (g_ble_pending && !g_running && g_ble_listening) {
+            g_ble_pending = 0;
+            log_msg("ble: the Bluetooth LE bridge listens now, connecting");
+            try_connect(hwnd);
+        }
+        return 0;
+    case WM_APP + 101: {                    /* worker: refresh the room owner panel if open for ci */
+        int ci = (int)wp;
+        if (g_ow_win && g_ow_ci == ci && ci >= 0 && ci < g_contacts_n) {
+            room_owner_fill(ci);
+            InvalidateRect(g_ow_win, NULL, FALSE);
         }
         return 0;
     }
@@ -36181,6 +36760,11 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         AppendMenuW(hHelp, MF_STRING | (g_frame_dump ? MF_CHECKED : 0), ID_MENU_FRAMEDUMP,
                     tr(L"\u0414\u0430\u043c\u043f \u043a\u0430\u0434\u0440\u043e\u0432 (\u0436\u0443\u0440\u043d\u0430\u043b)"));
         AppendMenuW(hHelp, MF_STRING, ID_MENU_UPD, tr(L"\u041f\u0440\u043e\u0432\u0435\u0440\u0438\u0442\u044c \u043e\u0431\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u044f"));
+        AppendMenuW(hHelp, MF_SEPARATOR, 0, NULL);
+        AppendMenuW(hHelp, MF_STRING, ID_MENU_VAULT,
+                    tr(L"\u0417\u0430\u0449\u0438\u0442\u0430 \u0441\u0435\u043a\u0440\u0435\u0442\u043e\u0432..."));
+        AppendMenuW(hHelp, MF_STRING, ID_MENU_VAULT_OFF,
+                    tr(L"\u0421\u043d\u044f\u0442\u044c \u0437\u0430\u0449\u0438\u0442\u0443 \u0441\u0435\u043a\u0440\u0435\u0442\u043e\u0432..."));
         AppendMenuW(hHelp, MF_SEPARATOR, 0, NULL);
         AppendMenuW(hHelp, MF_STRING, ID_MENU_HELP, tr(L"\u041e \u043f\u0440\u043e\u0433\u0440\u0430\u043c\u043c\u0435"));
         AppendMenuW(mb, MF_POPUP, (UINT_PTR)hHelp, tr(L"\u041f\u043e\u043c\u043e\u0449\u044c"));
@@ -36621,23 +37205,30 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             wf[0] = 0;
             if (r->file[0]) MultiByteToWideChar(CP_ACP, 0, r->file, -1, wf, MAX_PATH);
             if (can_retry) {
-                /* the services are outside our control: when one is gone, try the other at
-                   once instead of making the user pick it from a box */
-                up_set_host(g_up_host == 0 ? 1 : 0);
-                if (g_hPicMenu) {
-                    CheckMenuItem(g_hPicMenu, ID_MENU_UP_ORG, MF_BYCOMMAND |
-                                  (g_up_host == 0 ? MF_CHECKED : MF_UNCHECKED));
-                    CheckMenuItem(g_hPicMenu, ID_MENU_UP_UK, MF_BYCOMMAND |
-                                  (g_up_host == 1 ? MF_CHECKED : MF_UNCHECKED));
+                /* Never upload a user's picture to a different third-party service silently:
+                   ask first, and do not persist the switch in the ini. */
+                WCHAR ask[400];
+                const char *bad = r->was_uk ? "basepic.com" : "meshpic.org";
+                const char *alt = r->was_uk ? "meshpic.org" : "basepic.com";
+                swprintf(ask, 400, tr(L"\u0421\u0435\u0440\u0432\u0438\u0441 %hs \u043d\u0435 \u043f\u0440\u0438\u043d\u044f\u043b \u043a\u0430\u0440\u0442\u0438\u043d\u043a\u0443 (%d).\r\n\r\n\u041f\u043e\u043f\u0440\u043e\u0431\u043e\u0432\u0430\u0442\u044c \u0437\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044c \u0435\u0451 \u043d\u0430 \u0437\u0430\u043f\u0430\u0441\u043d\u043e\u0439 \u0441\u0435\u0440\u0432\u0438\u0441?"), bad, r->res);
+                if (MessageBoxW(hwnd, ask,
+                                tr(L"\u041a\u0430\u0440\u0442\u0438\u043d\u043a\u0430 \u043d\u0430 meshpic"),
+                                MB_YESNO | MB_ICONQUESTION) == IDYES) {
+                    up_set_host(g_up_host == 0 ? 1 : 0);
+                    if (g_hPicMenu) {
+                        CheckMenuItem(g_hPicMenu, ID_MENU_UP_ORG, MF_BYCOMMAND |
+                                      (g_up_host == 0 ? MF_CHECKED : MF_UNCHECKED));
+                        CheckMenuItem(g_hPicMenu, ID_MENU_UP_UK, MF_BYCOMMAND |
+                                      (g_up_host == 1 ? MF_CHECKED : MF_UNCHECKED));
+                    }
+                    log_msg("upload: %s failed (%d), user chose retry via %s",
+                            bad, r->res, alt);
+                    g_up_auto_fallback = 1;
+                    up_start(hwnd, wf, 0);
+                    retried = 1;
                 }
-                save_my_contacts();
-                log_msg("upload: %s failed (%d), retrying via %s",
-                        r->was_uk ? "basepic.com" : "meshpic.org", r->res,
-                        g_up_host == 0 ? "meshpic.org" : "basepic.com");
-                g_up_auto_fallback = 1;
-                up_start(hwnd, wf, 0);
-                retried = 1;
-            } else {
+            }
+            if (!retried) {
                 if (r->note[0])
                     swprintf(note, 700, L"%s\r\n\r\n%s", up_err_text(r->res), r->note);
                 else
@@ -37180,7 +37771,12 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                     DWORD wrote = 0;
                     tries = 0;
                     log_msg("serial: no companion frames after 3 tries, probing as console (ver)");
-                    if (g_com != INVALID_HANDLE_VALUE) WriteFile(g_com, "ver\r\n", 5, &wrote, NULL);
+                    if (g_com != INVALID_HANDLE_VALUE) {
+                        EnterCriticalSection(&g_io);
+                        if (g_com != INVALID_HANDLE_VALUE)
+                            WriteFile(g_com, "ver\r\n", 5, &wrote, NULL);
+                        LeaveCriticalSection(&g_io);
+                    }
                     g_serial_state = 2;
                     g_serial_tick = GetTickCount();
                 }
@@ -37220,7 +37816,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                 if (sres > 0 && FD_ISSET(g_sock, &ef)) {
                     log_msg("connect: refused/failed (select error set)");
                     node_mark(g_host, g_port, 0);
-                    closesocket(g_sock); g_sock = INVALID_SOCKET;
+                    sock_close_locked(0);
                     g_conn_pending = 0;
                     g_link_ok = 0;
                     set_status(0, tr(L"\u041d\u0435 \u0432 \u0441\u0435\u0442\u0438"));
@@ -37235,12 +37831,9 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                 (DWORD)(GetTickCount() - g_conn_tick) > 8000) {
                 log_msg("handshake: no SELF_INFO in 8 s, reconnecting");
                 compat_set(COMPAT_NO_SELFINFO, 0, 0);
-                if (g_sock != INVALID_SOCKET) {
-                    shutdown(g_sock, SD_BOTH);
-                    closesocket(g_sock);
-                    g_sock = INVALID_SOCKET;
-                }
+                sock_close_locked(1);
                 InterlockedExchange(&g_running, 0);
+                InterlockedIncrement(&g_link_gen);
                 g_hb_tick = 0;
             }
             /* Idle links: a Wi-Fi companion may sleep and stop answering while the socket
@@ -37254,12 +37847,9 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                 if (g_hb_tick && now - g_hb_tick > 10000) {
                     g_hb_tick = 0;
                     log_msg("link: no answer to the heartbeat, reconnecting");
-                    if (g_sock != INVALID_SOCKET) {
-                        shutdown(g_sock, SD_BOTH);
-                        closesocket(g_sock);
-                        g_sock = INVALID_SOCKET;
-                    }
+                    sock_close_locked(1);
                     InterlockedExchange(&g_running, 0);
+                    InterlockedIncrement(&g_link_gen);
                 } else if (!g_hb_tick && now - g_last_tx_tick > 10000) {
                     unsigned char c = CMD_GET_DEVICE_TIME;
                     unsigned int idle = (unsigned)((now - g_last_tx_tick) / 1000);
@@ -37280,9 +37870,17 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             }
             {   /* auto reconnect when the node drops us (a phone can steal the slot).
                    IRC clients back off instead of hammering: 6, 12, 24, then every 30 s.
-                   The tick is 3 s (timer 1), so `need` counts ticks - the status bar and the
+                   The tick is 3 s (timer 1), so `g_rc_need` counts ticks - the status bar and the
                    log say seconds, so they multiply. */
-                static int t_reconn = 0, fails = 0, need = 2;
+                {   char key[256];
+                    snprintf(key, sizeof(key), "%d|%s|%d|%s|%s|%d|%d|%d",
+                             g_use_com, g_com_name, g_use_ble, g_ble_dev,
+                             g_host ? g_host : "", g_port, g_hub_off, hub_mode_on());
+                    if (strcmp(key, g_rc_key) != 0) {
+                        snprintf(g_rc_key, sizeof(g_rc_key), "%s", key);
+                        g_rc_t = 0; g_rc_fails = 0; g_rc_need = 2; g_rc_shown = -1;
+                    }
+                }
                 if (g_ble_pending && !g_running) {
                     if (g_ble_listening) {
                         g_ble_pending = 0;
@@ -37291,10 +37889,10 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                     }
                 }
                 if (g_running) {
-                    if (fails || need != 2) log_msg("auto: link is back, backoff reset");
-                    fails = 0;
-                    need = 2;
-                    t_reconn = 0;
+                    if (g_rc_fails || g_rc_need != 2) log_msg("auto: link is back, backoff reset");
+                    g_rc_fails = 0;
+                    g_rc_need = 2;
+                    g_rc_t = 0;
                 } else if (!g_manual_off && g_use_com && g_serial_console) {
                     /* one line, then silence: the status bar already says there is no link */
                     static int said = 0;
@@ -37303,43 +37901,42 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                         console_status();
                         log_msg("serial: auto reconnect is off for this console port - press connect to try again");
                     }
-                    t_reconn = 0;
+                    g_rc_t = 0;
                 } else if (!g_manual_off && !g_use_com && !g_use_ble &&
                            (!g_host || !g_host[0])) {
                     /* no direct endpoint is configured (hub was turned off without a
                        remembered one): stay quiet until the user types an address */
-                    t_reconn = 0;
+                    g_rc_t = 0;
                 } else if (!g_manual_off && (g_serial_state == 0 || g_serial_state == 3)) {
                     /* state 3 = the last handshake failed (console, or the board was
                        rebooting): that is exactly the case the backoff is for, and it
                        used to leave a serial client dead until a manual reconnect */
-                    static int shown_left = -1;
-                    int left = (need - t_reconn) * 3;      /* ticks -> seconds */
+                    int left = (g_rc_need - g_rc_t) * 3;      /* ticks -> seconds */
                     if (left < 0) left = 0;
-                    if (left != shown_left) {
+                    if (left != g_rc_shown) {
                         WCHAR sleft[80];
-                        shown_left = left;
+                        g_rc_shown = left;
                         swprintf(sleft, 80, tr(L"\u041d\u0435 \u0432 \u0441\u0435\u0442\u0438 \u00b7 \u043f\u043e\u0432\u0442\u043e\u0440 %d \u0441"), left);
                         set_status(0, sleft);
                     }
-                    if (++t_reconn >= need) {
-                        t_reconn = 0;
+                    if (++g_rc_t >= g_rc_need) {
+                        g_rc_t = 0;
                         if (g_serial_state == 3) g_serial_state = 0;   /* reopen the port */
                         try_connect(hwnd);
                         if (!g_running) {
-                            fails++;
-                            if (need < 10) need *= 2;          /* 6, 12, 24, 30 s */
-                            if (need > 10) need = 10;
+                            g_rc_fails++;
+                            if (g_rc_need < 10) g_rc_need *= 2;          /* 6, 12, 24, 30 s */
+                            if (g_rc_need > 10) g_rc_need = 10;
                             /* one line per attempt turned the log into a metronome; say it on
                                the first try and then every tenth - the status bar counts down */
-                            if (fails == 1 || fails % 10 == 0)
-                                log_msg("auto: reconnect %d failed, next try in %d s", fails, need * 3);
+                            if (g_rc_fails == 1 || g_rc_fails % 10 == 0)
+                                log_msg("auto: reconnect %d failed, next try in %d s", g_rc_fails, g_rc_need * 3);
                         }
-                        if (!g_running && fails == 3 && !g_use_com && !g_use_ble && !g_busy_said)
+                        if (!g_running && g_rc_fails == 3 && !g_use_com && !g_use_ble && !g_busy_said)
                             log_msg("hint: the node serves one TCP client - a phone or another PC may hold its only slot. Close the client there; an idle session is dropped after 90 s");
                         /* a loopback address that does not answer is usually an empty hub
                            node list or the wrong port */
-                        if (!g_running && fails == 2 && !g_hint_toast) {
+                        if (!g_running && g_rc_fails == 2 && !g_hint_toast) {
                             /* one early toast: the balloon at five tries is a minute away,
                                and a new user has already decided the program is broken */
                             g_hint_toast = 1;
@@ -37347,10 +37944,10 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                             user_toast(tr(L"\u0423\u0437\u0435\u043b \u043d\u0435 \u043e\u0442\u0432\u0435\u0447\u0430\u0435\u0442"),
                                        tr(L"\u041f\u0440\u043e\u0432\u0435\u0440\u044c\u0442\u0435 \u0430\u0434\u0440\u0435\u0441 \u0432 \u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0430\u0445 \u2192 \u0421\u0432\u044f\u0437\u044c"));
                         }
-                        if (!g_running && fails == 2 && !g_use_com && !g_use_ble &&
+                        if (!g_running && g_rc_fails == 2 && !g_use_com && !g_use_ble &&
                             (!strcmp(g_host, "127.0.0.1") || !_stricmp(g_host, "localhost")))
                             log_msg("hint: %s:%d does not answer - check the node list in Settings -> Hub or the address in Settings -> Connection", g_host, g_port);
-                        if (!g_running && fails == 5 && !g_hint_shown) {
+                        if (!g_running && g_rc_fails == 5 && !g_hint_shown) {
                             g_hint_shown = 1;
                             log_msg("hint: no link - check the address in Settings, or set up WiFi from a phone over BLE");
                             g_nid.uFlags = NIF_INFO;
@@ -37361,7 +37958,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                             g_nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
                         }
                     }
-                } else { t_reconn = 0; }
+                } else { g_rc_t = 0; }
             }
             {   /* refresh the node's contact list every 30 minutes */
                 static int t_sync = 0;
@@ -38083,6 +38680,8 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         if (id == ID_MENU_DIAG) { diag_write(); break; }
         if (id == ID_MENU_BUGREPORT) { bug_report(hwnd); break; }
         if (id == ID_MENU_UPD) { upd_start(1); break; }
+        if (id == ID_MENU_VAULT) { vault_ui_manage(hwnd); break; }
+        if (id == ID_MENU_VAULT_OFF) { vault_ui_disable(hwnd); break; }
         if (id == ID_MENU_USB_RESET) { usb_reset_node(); break; }
         if (id == ID_MENU_PIN) { set_pin_dialog(); break; }
         if (id == ID_MENU_VARS_GET) {
@@ -38902,12 +39501,16 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                     /* the port is a console: this is the same thing as typing in a terminal */
                     char line[600];
                     DWORD wrote = 0;
+                    BOOL okwrite;
                     int ln = (int)strlen(text);
                     if (ln > (int)sizeof(line) - 3) ln = (int)sizeof(line) - 3;
                     memcpy(line, text, (size_t)ln);
                     line[ln++] = '\r';
                     line[ln++] = '\n';
-                    if (WriteFile(g_com, line, (DWORD)ln, &wrote, NULL)) {
+                    EnterCriticalSection(&g_io);
+                    okwrite = WriteFile(g_com, line, (DWORD)ln, &wrote, NULL);
+                    LeaveCriticalSection(&g_io);
+                    if (okwrite) {
                         WCHAR echo[700];
                         strncpy(g_console_last, text, sizeof(g_console_last) - 1);
                         g_console_last[sizeof(g_console_last) - 1] = 0;
@@ -39708,8 +40311,26 @@ static void conn_finish(void)
     start[0] = CMD_APP_START;
     start[1] = 0x03;
     memcpy(start + 8, "mccli", 5);
-    send_frame(start, 13);
-    g_running = 1;
+    InterlockedIncrement(&g_link_gen);
+    {
+        unsigned char f[MAX_FRAME + 3];
+        int total;
+        int ok = 0;
+        frame_dump(1, start, 13);
+        total = mc_frame_wrap(start, 13, f, (int)sizeof(f));
+        if (total > 0 && g_tx_thr && g_tx_ev) {
+            EnterCriticalSection(&g_txq_cs);
+            InterlockedExchange(&g_running, 1);
+            ok = txq_add_locked(f, total, start[0],
+                                (int)InterlockedCompareExchange(&g_link_gen, 0, 0));
+            LeaveCriticalSection(&g_txq_cs);
+            if (ok) SetEvent(g_tx_ev);
+        }
+        if (!ok) {
+            InterlockedExchange(&g_running, 1);
+            log_msg("tx: handshake frame could not be queued");
+        }
+    }
     g_conn_pending = 0;
     g_last_tx_tick = GetTickCount();
     g_hb_tick = 0;
@@ -45010,7 +45631,7 @@ static void vmap_load(void)
         HGLOBAL hg = hr ? LoadResource(NULL, hr) : NULL;
         const unsigned char *res = hg ? (const unsigned char *)LockResource(hg) : NULL;
         DWORD rsz = hr ? SizeofResource(NULL, hr) : 0;
-        if (!res || rsz < 64) {
+        if (!res || rsz < 72) {
             log_msg("map: no vector basemap (%s) and none inside the exe", apath);
             return;
         }
@@ -45026,7 +45647,7 @@ static void vmap_load(void)
         fseek(fp, 0, SEEK_END);
         size = ftell(fp);
         fseek(fp, 0, SEEK_SET);
-        if (size < 64) {
+        if (size < 72) {
             fclose(fp);
             log_msg("map: %s is too short, ignored", apath);
             return;
@@ -45070,7 +45691,8 @@ static void vmap_load(void)
     for (b = 0; b < g_vm.nband; b++) g_vm.thr[b] = *(float *)(p + 32 + 4 * b);
     g_vm.nname = *(unsigned int *)(p + 64);
     {   unsigned int noff = *(unsigned int *)(p + 68);
-        if (noff + 4u <= (unsigned int)size && g_vm.buf + noff + 4 <= end) {
+        if (noff <= (unsigned int)size && (unsigned int)size - noff >= 4u &&
+            g_vm.buf + noff + 4 <= end) {
             unsigned char *q = g_vm.buf + noff;
             unsigned int n = *(unsigned int *)q;
             g_vm.names = (const WCHAR **)calloc(n ? (size_t)n : 1u, sizeof(WCHAR *));
@@ -45081,7 +45703,17 @@ static void vmap_load(void)
                 len = *(unsigned int *)q;
                 q += 4;
                 /* len counts every code unit of the entry: "ru\0en\0", NULs included */
-                if (q + (size_t)len * 2u > end) break;
+                if (len < 1u || len > (size_t)0x7fffffffu ||
+                    (size_t)len > (size_t)(end - q) / 2u) break;
+                {   const WCHAR *nm = (const WCHAR *)q;
+                    int t, z1 = -1, z2 = -1;
+                    for (t = 0; t < (int)len; t++) {
+                        if (nm[t] != 0) continue;
+                        if (z1 < 0) z1 = t;
+                        else { z2 = t; break; }
+                    }
+                    if (z1 < 0 || z2 <= z1) break;       /* both strings must be terminated */
+                }
                 g_vm.names[k] = (const WCHAR *)q;
                 q += (size_t)len * 2u;
             }
@@ -45108,7 +45740,7 @@ static void vmap_load(void)
             }
             npt = *(unsigned int *)(p + 4);
             p += 8;
-            if (p + (size_t)npt * 8u > end) break;
+            if (npt < 1u || npt > 0x7fffffffu || (size_t)npt > (size_t)(end - p) / 8u) break;
             ft->n = (int)npt;
             ft->pt = (const int *)p;
             p += (size_t)npt * 8u;
@@ -48287,8 +48919,8 @@ static int msg_input(HWND owner, const WCHAR *title, const WCHAR *prompt, WCHAR 
     return msg_input_ex(owner, title, prompt, out, cap, NULL);
 }
 
-static int msg_input_ex(HWND owner, const WCHAR *title, const WCHAR *prompt, WCHAR *out, int cap,
-                        const WCHAR *prefill)
+static int msg_input_impl(HWND owner, const WCHAR *title, const WCHAR *prompt, WCHAR *out, int cap,
+                          const WCHAR *prefill, int password)
 {
     HWND hwnd, ed;
     MSG m;
@@ -48309,7 +48941,8 @@ static int msg_input_ex(HWND owner, const WCHAR *title, const WCHAR *prompt, WCH
     log_msg("msg_input: created=%d", hwnd != NULL);
     if (!hwnd) { g_mb_input_mode = 0; return IDCANCEL; }
     ed = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"",
-                         WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL | WS_TABSTOP,
+                         WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL | WS_TABSTOP |
+                         (password ? ES_PASSWORD : 0),
                          14, 116, w - 30, 24, hwnd, (HMENU)1, NULL, NULL);
     if (ed) SendMessageW(ed, WM_SETFONT, (WPARAM)(g_font_group ? g_font_group : UI_FONT), TRUE);
     if (ed && prefill && prefill[0]) {
@@ -48353,6 +48986,234 @@ static int msg_input_ex(HWND owner, const WCHAR *title, const WCHAR *prompt, WCH
     if (owner) { EnableWindow(owner, TRUE); SetForegroundWindow(owner); }
     g_mb_input_mode = 0;
     return g_mb_result;
+}
+
+static int msg_input_ex(HWND owner, const WCHAR *title, const WCHAR *prompt, WCHAR *out, int cap,
+                        const WCHAR *prefill)
+{
+    return msg_input_impl(owner, title, prompt, out, cap, prefill, 0);
+}
+
+static int msg_input_pw(HWND owner, const WCHAR *title, const WCHAR *prompt, WCHAR *out, int cap)
+{
+    return msg_input_impl(owner, title, prompt, out, cap, NULL, 1);
+}
+
+/* ---------- secret vault UI: enable / change password / disable ---------- */
+
+static int vault_ask_new_pw(HWND owner, char *out, int cap, int allow_empty)
+{
+    WCHAR a[160], b[160];
+    int ok = 0;
+    if (!out || cap <= 0) return 0;
+    out[0] = 0;
+    a[0] = b[0] = 0;
+    if (!msg_input_pw(owner, tr(L"\u0417\u0430\u0449\u0438\u0442\u0430 \u0441\u0435\u043a\u0440\u0435\u0442\u043e\u0432"),
+                      tr(L"\u041c\u0430\u0441\u0442\u0435\u0440-\u043f\u0430\u0440\u043e\u043b\u044c (\u043c\u0438\u043d\u0438\u043c\u0443\u043c 8 \u0441\u0438\u043c\u0432\u043e\u043b\u043e\u0432, \u043f\u0443\u0441\u0442\u043e \u2014 \u0443\u0431\u0440\u0430\u0442\u044c \u043f\u0430\u0440\u043e\u043b\u044c):"),
+                      a, 160))
+        return 0;
+    if (!a[0]) {
+        ok = allow_empty;
+        goto done;
+    }
+    if (wcslen(a) < 8) {
+        MessageBoxW(owner, tr(L"\u041c\u0430\u0441\u0442\u0435\u0440-\u043f\u0430\u0440\u043e\u043b\u044c \u0434\u043e\u043b\u0436\u0435\u043d \u0431\u044b\u0442\u044c \u043d\u0435 \u043a\u043e\u0440\u043e\u0447\u0435 8 \u0441\u0438\u043c\u0432\u043e\u043b\u043e\u0432."),
+                    tr(L"\u0417\u0430\u0449\u0438\u0442\u0430 \u0441\u0435\u043a\u0440\u0435\u0442\u043e\u0432"), MB_OK | MB_ICONWARNING);
+        goto done;
+    }
+    if (!msg_input_pw(owner, tr(L"\u0417\u0430\u0449\u0438\u0442\u0430 \u0441\u0435\u043a\u0440\u0435\u0442\u043e\u0432"),
+                      tr(L"\u041f\u043e\u0432\u0442\u043e\u0440\u0438\u0442\u0435 \u043c\u0430\u0441\u0442\u0435\u0440-\u043f\u0430\u0440\u043e\u043b\u044c:"),
+                      b, 160))
+        goto done;
+    if (wcscmp(a, b) != 0) {
+        MessageBoxW(owner, tr(L"\u041f\u0430\u0440\u043e\u043b\u0438 \u043d\u0435 \u0441\u043e\u0432\u043f\u0430\u0434\u0430\u044e\u0442."),
+                    tr(L"\u0417\u0430\u0449\u0438\u0442\u0430 \u0441\u0435\u043a\u0440\u0435\u0442\u043e\u0432"), MB_OK | MB_ICONWARNING);
+        goto done;
+    }
+    w_to_utf8(a, out, cap);
+    ok = out[0] ? 1 : 0;
+done:
+    SecureZeroMemory(a, sizeof(a));
+    SecureZeroMemory(b, sizeof(b));
+    return ok;
+}
+
+static void vault_ui_manage(HWND hwnd)
+{
+    if (!vault_present()) {
+        unsigned char key[64];
+        int klen, has_pw = 0, ok;
+        char pw8[800];
+        memset(key, 0, sizeof(key));
+        pw8[0] = 0;
+        if (MessageBoxW(hwnd, tr(L"\u0417\u0430\u0449\u0438\u0442\u0438\u0442\u044c \u043a\u043b\u044e\u0447 \u0438 \u043f\u0430\u0440\u043e\u043b\u0438?\n\n\u041a\u043b\u044e\u0447 \u0438\u0434\u0435\u043d\u0442\u0438\u0447\u043d\u043e\u0441\u0442\u0438, PIN \u0438 \u043f\u0430\u0440\u043e\u043b\u0438 \u0438\u0437 ini \u043f\u0435\u0440\u0435\u0435\u0434\u0443\u0442 \u0432 noconnect-vault.dat \u0432 \u0437\u0430\u0448\u0438\u0444\u0440\u043e\u0432\u0430\u043d\u043d\u043e\u043c \u0432\u0438\u0434\u0435.\nWindows-\u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u0435\u043b\u044e (DPAPI) \u044d\u0442\u043e \u043d\u0435 \u043f\u043e\u043c\u0435\u0448\u0430\u0435\u0442, \u043d\u043e \u043f\u0440\u0438 \u043f\u0435\u0440\u0435\u043d\u043e\u0441\u0435 \u043d\u0430 \u0434\u0440\u0443\u0433\u043e\u0439 \u041f\u041a \u043f\u043e\u0442\u0440\u0435\u0431\u0443\u0435\u0442\u0441\u044f \u043c\u0430\u0441\u0442\u0435\u0440-\u043f\u0430\u0440\u043e\u043b\u044c.\n\u0421\u0442\u0430\u0440\u044b\u0435 \u0431\u044d\u043a\u0430\u043f\u044b \u0438 \u043a\u043e\u043f\u0438\u0438 ini/\u043a\u043b\u044e\u0447\u0430 \u043d\u0430\u0434\u043e \u0443\u0434\u0430\u043b\u0438\u0442\u044c \u0441\u0430\u043c\u043e\u043c\u0443."),
+                         tr(L"\u0417\u0430\u0449\u0438\u0442\u0430 \u0441\u0435\u043a\u0440\u0435\u0442\u043e\u0432"), MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
+            return;
+        if (MessageBoxW(hwnd, tr(L"\u0417\u0430\u0434\u0430\u0442\u044c \u043c\u0430\u0441\u0442\u0435\u0440-\u043f\u0430\u0440\u043e\u043b\u044c \u0434\u043b\u044f \u043f\u0435\u0440\u0435\u043d\u043e\u0441\u0430 \u043d\u0430 \u0434\u0440\u0443\u0433\u043e\u0439 \u043a\u043e\u043c\u043f\u044c\u044e\u0442\u0435\u0440?\n\n\u0411\u0435\u0437 \u043d\u0435\u0433\u043e \u043f\u0440\u043e\u0444\u0438\u043b\u044c \u043e\u0442\u043a\u0440\u043e\u0435\u0442\u0441\u044f \u0442\u043e\u043b\u044c\u043a\u043e \u043f\u043e\u0434 \u0432\u0430\u0448\u0438\u043c Windows-\u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u0435\u043b\u0435\u043c; \u0437\u0430\u0431\u044b\u0442\u044b\u0439 \u043f\u0430\u0440\u043e\u043b\u044c \u0432\u043e\u0441\u0441\u0442\u0430\u043d\u043e\u0432\u0438\u0442\u044c \u043d\u0435\u043b\u044c\u0437\u044f."),
+                            tr(L"\u0417\u0430\u0449\u0438\u0442\u0430 \u0441\u0435\u043a\u0440\u0435\u0442\u043e\u0432"), MB_YESNO | MB_ICONQUESTION) == IDYES) {
+            if (!vault_ask_new_pw(hwnd, pw8, (int)sizeof(pw8), 0)) {
+                log_msg("vault: setup cancelled at the password prompt");
+                return;
+            }
+            has_pw = 1;
+        }
+        klen = key_read_file_plain(key, 64);
+        if (!vault_new()) {
+            SecureZeroMemory(key, sizeof(key)); SecureZeroMemory(pw8, sizeof(pw8));
+            MessageBoxW(hwnd, tr(L"\u041d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u0441\u043e\u0437\u0434\u0430\u0442\u044c \u0445\u0440\u0430\u043d\u0438\u043b\u0438\u0449\u0435 \u0441\u0435\u043a\u0440\u0435\u0442\u043e\u0432."),
+                        tr(L"\u0417\u0430\u0449\u0438\u0442\u0430 \u0441\u0435\u043a\u0440\u0435\u0442\u043e\u0432"), MB_OK | MB_ICONERROR);
+            return;
+        }
+        ok = vault_add_dpapi_slot();
+        if (ok && klen == 64) ok = vault_set_identity(key, 64);
+        if (ok && has_pw) ok = vault_add_password_slot(pw8);
+        SecureZeroMemory(key, sizeof(key));
+        SecureZeroMemory(pw8, sizeof(pw8));
+        if (!ok) {
+            vault_delete_file();
+            MessageBoxW(hwnd, tr(L"\u041d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u0441\u043e\u0437\u0434\u0430\u0442\u044c \u0445\u0440\u0430\u043d\u0438\u043b\u0438\u0449\u0435 \u0441\u0435\u043a\u0440\u0435\u0442\u043e\u0432."),
+                        tr(L"\u0417\u0430\u0449\u0438\u0442\u0430 \u0441\u0435\u043a\u0440\u0435\u0442\u043e\u0432"), MB_OK | MB_ICONERROR);
+            return;
+        }
+        if (!save_my_contacts()) {
+            vault_delete_file();
+            MessageBoxW(hwnd, tr(L"\u041d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u0441\u043e\u0437\u0434\u0430\u0442\u044c \u0445\u0440\u0430\u043d\u0438\u043b\u0438\u0449\u0435 \u0441\u0435\u043a\u0440\u0435\u0442\u043e\u0432."),
+                        tr(L"\u0417\u0430\u0449\u0438\u0442\u0430 \u0441\u0435\u043a\u0440\u0435\u0442\u043e\u0432"), MB_OK | MB_ICONERROR);
+            return;
+        }
+        key_erase_plain_file();
+        log_msg("vault: enabled dpapi=1 password=%d identity=%d", has_pw, klen == 64);
+        MessageBoxW(hwnd, tr(L"\u0421\u0435\u043a\u0440\u0435\u0442\u044b \u0437\u0430\u0449\u0438\u0449\u0435\u043d\u044b. \u041a\u043b\u044e\u0447 \u0438 \u043f\u0430\u0440\u043e\u043b\u0438 \u0442\u0435\u043f\u0435\u0440\u044c \u0432 noconnect-vault.dat; \u0441\u0442\u0430\u0440\u044b\u0435 \u043a\u043e\u043f\u0438\u0438 ini, \u043a\u043b\u044e\u0447\u0430 \u0438 \u0431\u044d\u043a\u0430\u043f\u044b \u0441\u043e\u0434\u0435\u0440\u0436\u0430\u0442 \u0441\u0435\u043a\u0440\u0435\u0442\u044b \u043e\u0442\u043a\u0440\u044b\u0442\u044b\u043c \u0442\u0435\u043a\u0441\u0442\u043e\u043c \u2014 \u0443\u0434\u0430\u043b\u0438\u0442\u0435 \u0438\u0445, \u0435\u0441\u043b\u0438 \u043e\u043d\u0438 \u0432\u0430\u043c \u043d\u0435 \u043d\u0443\u0436\u043d\u044b."),
+                    tr(L"\u0417\u0430\u0449\u0438\u0442\u0430 \u0441\u0435\u043a\u0440\u0435\u0442\u043e\u0432"), MB_OK | MB_ICONINFORMATION);
+        return;
+    }
+    if (!vault_unlocked()) {
+        MessageBoxW(hwnd, tr(L"\u0425\u0440\u0430\u043d\u0438\u043b\u0438\u0449\u0435 \u0441\u0435\u043a\u0440\u0435\u0442\u043e\u0432 \u0437\u0430\u0431\u043b\u043e\u043a\u0438\u0440\u043e\u0432\u0430\u043d\u043e."),
+                    tr(L"\u0417\u0430\u0449\u0438\u0442\u0430 \u0441\u0435\u043a\u0440\u0435\u0442\u043e\u0432"), MB_OK | MB_ICONWARNING);
+        return;
+    }
+    {   WCHAR status[700], q[900];
+        const WCHAR *yes = tr(L"\u0434\u0430"), *no = tr(L"\u043d\u0435\u0442");
+        swprintf(status, 700, tr(L"\u0425\u0440\u0430\u043d\u0438\u043b\u0438\u0449\u0435 \u0441\u0435\u043a\u0440\u0435\u0442\u043e\u0432:\nWindows-\u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u0435\u043b\u044c (DPAPI): %s\n\u041c\u0430\u0441\u0442\u0435\u0440-\u043f\u0430\u0440\u043e\u043b\u044c: %s\n\n\u0418\u0437\u043c\u0435\u043d\u0438\u0442\u044c \u043c\u0430\u0441\u0442\u0435\u0440-\u043f\u0430\u0440\u043e\u043b\u044c?"),
+                 vault_has_dpapi_slot() ? yes : no, vault_has_password_slot() ? yes : no);
+        if (MessageBoxW(hwnd, status, tr(L"\u0417\u0430\u0449\u0438\u0442\u0430 \u0441\u0435\u043a\u0440\u0435\u0442\u043e\u0432"), MB_YESNO | MB_ICONQUESTION) != IDYES)
+            return;
+        {   char pw8[800];
+            int allow_empty = vault_has_dpapi_slot() ? 1 : 0;
+            if (!vault_ask_new_pw(hwnd, pw8, (int)sizeof(pw8), allow_empty)) return;
+            if (!pw8[0] && !vault_has_dpapi_slot()) {
+                MessageBoxW(hwnd, tr(L"\u0411\u0435\u0437 \u043c\u0430\u0441\u0442\u0435\u0440-\u043f\u0430\u0440\u043e\u043b\u044f \u0438 \u0431\u0435\u0437 DPAPI \u0445\u0440\u0430\u043d\u0438\u043b\u0438\u0449\u0435 \u043e\u0441\u0442\u0430\u043d\u0435\u0442\u0441\u044f \u043d\u0435\u0434\u043e\u0441\u0442\u0443\u043f\u043d\u044b\u043c."),
+                            tr(L"\u0417\u0430\u0449\u0438\u0442\u0430 \u0441\u0435\u043a\u0440\u0435\u0442\u043e\u0432"), MB_OK | MB_ICONWARNING);
+                return;
+            }
+            if (!pw8[0]) {
+                if (!vault_remove_password_slot() || !vault_save()) {
+                    SecureZeroMemory(pw8, sizeof(pw8));
+                    MessageBoxW(hwnd, tr(L"\u041d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u0441\u043e\u0445\u0440\u0430\u043d\u0438\u0442\u044c \u0445\u0440\u0430\u043d\u0438\u043b\u0438\u0449\u0435."),
+                                tr(L"\u0417\u0430\u0449\u0438\u0442\u0430 \u0441\u0435\u043a\u0440\u0435\u0442\u043e\u0432"), MB_OK | MB_ICONERROR);
+                    return;
+                }
+                log_msg("vault: master password removed");
+                MessageBoxW(hwnd, tr(L"\u041c\u0430\u0441\u0442\u0435\u0440-\u043f\u0430\u0440\u043e\u043b\u044c \u0443\u0431\u0440\u0430\u043d."),
+                            tr(L"\u0417\u0430\u0449\u0438\u0442\u0430 \u0441\u0435\u043a\u0440\u0435\u0442\u043e\u0432"), MB_OK | MB_ICONINFORMATION);
+            } else {
+                int ok2 = vault_add_password_slot(pw8) && vault_save();
+                SecureZeroMemory(pw8, sizeof(pw8));
+                if (!ok2) {
+                    MessageBoxW(hwnd, tr(L"\u041d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u0441\u043e\u0445\u0440\u0430\u043d\u0438\u0442\u044c \u0445\u0440\u0430\u043d\u0438\u043b\u0438\u0449\u0435."),
+                                tr(L"\u0417\u0430\u0449\u0438\u0442\u0430 \u0441\u0435\u043a\u0440\u0435\u0442\u043e\u0432"), MB_OK | MB_ICONERROR);
+                    return;
+                }
+                log_msg("vault: master password changed");
+                MessageBoxW(hwnd, tr(L"\u041c\u0430\u0441\u0442\u0435\u0440-\u043f\u0430\u0440\u043e\u043b\u044c \u0438\u0437\u043c\u0435\u043d\u0451\u043d."),
+                            tr(L"\u0417\u0430\u0449\u0438\u0442\u0430 \u0441\u0435\u043a\u0440\u0435\u0442\u043e\u0432"), MB_OK | MB_ICONINFORMATION);
+            }
+        }
+        (void)q;
+    }
+}
+
+static void vault_ui_disable(HWND hwnd)
+{
+    unsigned char key[64];
+    int klen, ok;
+    if (!vault_present()) {
+        MessageBoxW(hwnd, tr(L"\u0425\u0440\u0430\u043d\u0438\u043b\u0438\u0449\u0435 \u0441\u0435\u043a\u0440\u0435\u0442\u043e\u0432 \u043d\u0435 \u0432\u043a\u043b\u044e\u0447\u0435\u043d\u043e."),
+                    tr(L"\u0417\u0430\u0449\u0438\u0442\u0430 \u0441\u0435\u043a\u0440\u0435\u0442\u043e\u0432"), MB_OK | MB_ICONINFORMATION);
+        return;
+    }
+    if (!vault_unlocked()) {
+        MessageBoxW(hwnd, tr(L"\u0425\u0440\u0430\u043d\u0438\u043b\u0438\u0449\u0435 \u0441\u0435\u043a\u0440\u0435\u0442\u043e\u0432 \u0437\u0430\u0431\u043b\u043e\u043a\u0438\u0440\u043e\u0432\u0430\u043d\u043e."),
+                    tr(L"\u0417\u0430\u0449\u0438\u0442\u0430 \u0441\u0435\u043a\u0440\u0435\u0442\u043e\u0432"), MB_OK | MB_ICONWARNING);
+        return;
+    }
+    if (MessageBoxW(hwnd, tr(L"\u0421\u043d\u044f\u0442\u044c \u0437\u0430\u0449\u0438\u0442\u0443? \u041a\u043b\u044e\u0447 \u0438 \u0441\u0435\u043a\u0440\u0435\u0442\u044b \u0441\u043d\u043e\u0432\u0430 \u0431\u0443\u0434\u0443\u0442 \u0437\u0430\u043f\u0438\u0441\u0430\u043d\u044b \u0432 \u0444\u0430\u0439\u043b\u044b \u043e\u0442\u043a\u0440\u044b\u0442\u044b\u043c \u0442\u0435\u043a\u0441\u0442\u043e\u043c."),
+                         tr(L"\u0417\u0430\u0449\u0438\u0442\u0430 \u0441\u0435\u043a\u0440\u0435\u0442\u043e\u0432"), MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
+        return;
+    ok = vault_get_identity(key) ? 1 : 0;
+    klen = ok ? 64 : 0;
+    g_vault_plain_export = 1;
+    ok = save_my_contacts();
+    if (ok && klen == 64) ok = key_write_file_plain(key, 64);
+    g_vault_plain_export = 0;
+    SecureZeroMemory(key, sizeof(key));
+    if (!ok) {
+        MessageBoxW(hwnd, tr(L"\u041d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u0437\u0430\u043f\u0438\u0441\u0430\u0442\u044c \u043e\u0442\u043a\u0440\u044b\u0442\u044b\u0435 \u0444\u0430\u0439\u043b\u044b; \u0445\u0440\u0430\u043d\u0438\u043b\u0438\u0449\u0435 \u043d\u0435 \u0443\u0434\u0430\u043b\u0435\u043d\u043e."),
+                    tr(L"\u0417\u0430\u0449\u0438\u0442\u0430 \u0441\u0435\u043a\u0440\u0435\u0442\u043e\u0432"), MB_OK | MB_ICONERROR);
+        return;
+    }
+    vault_delete_file();
+    log_msg("vault: protection removed");
+    MessageBoxW(hwnd, tr(L"\u0417\u0430\u0449\u0438\u0442\u0430 \u0441\u043d\u044f\u0442\u0430: \u043a\u043b\u044e\u0447 \u0438 \u0441\u0435\u043a\u0440\u0435\u0442\u044b \u0441\u043d\u043e\u0432\u0430 \u0432 \u0444\u0430\u0439\u043b\u0430\u0445 \u043e\u0442\u043a\u0440\u044b\u0442\u044b\u043c \u0442\u0435\u043a\u0441\u0442\u043e\u043c."),
+                tr(L"\u0417\u0430\u0449\u0438\u0442\u0430 \u0441\u0435\u043a\u0440\u0435\u0442\u043e\u0432"), MB_OK | MB_ICONINFORMATION);
+}
+
+static int vault_startup_unlock(void)
+{
+    int ok, tries, via_pw = 0;
+    if (!vault_load()) return 1;
+    if (!vault_present()) return 1;
+    ok = vault_try_unlock_dpapi();
+    if (!ok && vault_has_password_slot()) {
+        via_pw = 1;
+        for (tries = 0; tries < 3 && !ok; tries++) {
+            WCHAR pw[160];
+            char u8[800];
+            pw[0] = 0;
+            if (!msg_input_pw(NULL, tr(L"\u0417\u0430\u0449\u0438\u0442\u0430 \u0441\u0435\u043a\u0440\u0435\u0442\u043e\u0432"),
+                              tr(L"\u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u043c\u0430\u0441\u0442\u0435\u0440-\u043f\u0430\u0440\u043e\u043b\u044c:"),
+                              pw, 160)) {
+                log_msg("vault: password prompt cancelled");
+                break;
+            }
+            w_to_utf8(pw, u8, (int)sizeof(u8));
+            ok = vault_unlock_password(u8);
+            SecureZeroMemory(pw, sizeof(pw));
+            SecureZeroMemory(u8, sizeof(u8));
+            if (!ok && tries < 2)
+                MessageBoxW(NULL, tr(L"\u041d\u0435\u0432\u0435\u0440\u043d\u044b\u0439 \u043c\u0430\u0441\u0442\u0435\u0440-\u043f\u0430\u0440\u043e\u043b\u044c."),
+                            tr(L"\u0417\u0430\u0449\u0438\u0442\u0430 \u0441\u0435\u043a\u0440\u0435\u0442\u043e\u0432"), MB_OK | MB_ICONWARNING);
+        }
+    }
+    if (!ok) {
+        log_msg("vault: locked (no usable DPAPI slot or password)");
+        MessageBoxW(NULL, tr(L"\u041d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u043e\u0442\u043a\u0440\u044b\u0442\u044c \u0445\u0440\u0430\u043d\u0438\u043b\u0438\u0449\u0435 \u0441\u0435\u043a\u0440\u0435\u0442\u043e\u0432. \u0424\u0430\u0439\u043b noconnect-vault.dat \u043d\u0435 \u0438\u0437\u043c\u0435\u043d\u0451\u043d."),
+                    tr(L"\u0417\u0430\u0449\u0438\u0442\u0430 \u0441\u0435\u043a\u0440\u0435\u0442\u043e\u0432"), MB_OK | MB_ICONERROR);
+        vault_wipe_memory();
+        return 0;
+    }
+    log_msg("vault: unlocked via %s (dpapi=%d password=%d)", via_pw ? "password" : "DPAPI",
+            vault_has_dpapi_slot(), vault_has_password_slot());
+    if (via_pw) {
+        if (MessageBoxW(NULL, tr(L"\u0417\u0430\u043f\u043e\u043c\u043d\u0438\u0442\u044c \u0440\u0430\u0437\u0431\u043b\u043e\u043a\u0438\u0440\u043e\u0432\u043a\u0443 \u043d\u0430 \u044d\u0442\u043e\u043c \u043a\u043e\u043c\u043f\u044c\u044e\u0442\u0435\u0440\u0435 (Windows-\u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u0435\u043b\u044c)?"),
+                            tr(L"\u0417\u0430\u0449\u0438\u0442\u0430 \u0441\u0435\u043a\u0440\u0435\u0442\u043e\u0432"), MB_YESNO | MB_ICONQUESTION) == IDYES) {
+            if (vault_add_dpapi_slot() && vault_save())
+                log_msg("vault: DPAPI slot added for this Windows user");
+            else
+                log_msg("vault: could not add DPAPI slot");
+        }
+    }
+    return 1;
 }
 
 #define ID_RC_LOGIN   1
@@ -51211,7 +52072,7 @@ static void first_run_scan_done(void *rp)
             return;
         }
         if (added > 0) {
-            char safe[640];
+            char safe[1280];
             hub_edit_to_cfg();
             redact_pin_params(g_hub_nodes_cfg, safe, (int)sizeof(safe));
             log_msg("hub: node list = '%s'", safe);
@@ -52189,6 +53050,8 @@ static HWND find_main_window(void)
    threw them away together with the single-instance mutex. */
 static int fail_exit(int code)
 {
+    tx_writer_stop();
+    vault_wipe_memory();
     log_close();
     if (g_brush_face) { DeleteObject(g_brush_face); g_brush_face = NULL; }
     if (g_brush_btn) { DeleteObject(g_brush_btn); g_brush_btn = NULL; }
@@ -52248,6 +53111,31 @@ int APIENTRY WinMain(HINSTANCE hi, HINSTANCE hp, LPSTR lp, int n)
     log_msg("ui: default language=%s from system locale 0x%04x",
             g_lang ? "en" : "ru", (unsigned)GetUserDefaultUILanguage());
 
+    icc.dwSize = sizeof(icc);
+    icc.dwICC = ICC_TREEVIEW_CLASSES | ICC_BAR_CLASSES | ICC_TAB_CLASSES;
+    InitCommonControlsEx(&icc);
+    log_msg("init: common controls ok");
+
+    g_brush_face = CreateSolidBrush(SKIN_FACE);
+    g_brush_btn  = CreateSolidBrush(SKIN_BTN_FACE);
+    /* Create the app icons before registering the window class: the class icon is what
+       the taskbar button takes at creation, before any WM_SETICON could run. */
+    g_hIconBig = make_app_icon(32);
+    g_hIconSmall = make_app_icon(16);
+    register_classes(hi);
+    log_msg("init: face=%06x button=%06x (pinned classic chrome)",
+            (unsigned)SKIN_FACE, (unsigned)SKIN_BTN_FACE);
+    SetUnhandledExceptionFilter(crash_filter);
+    log_msg("init: icons big=%p small=%p", (void *)g_hIconBig, (void *)g_hIconSmall);
+    /* Explorer caches the taskbar/exe icon by path; if a rebuild changed the icon, tell
+       the shell to re-read this exe so the taskbar button doesn't keep the old bitmap. */
+    {   WCHAR self[MAX_PATH];
+        if (GetModuleFileNameW(NULL, self, MAX_PATH) > 0)
+            SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW, self, NULL);
+    }
+
+    if (!vault_startup_unlock()) return fail_exit(1);
+
     menu_hint_init();
     hist_rotate();
     hist_legacy_load();              /* who owned a legacy "#chan#<slot>" line: the backup says */
@@ -52265,6 +53153,7 @@ int APIENTRY WinMain(HINSTANCE hi, HINSTANCE hp, LPSTR lp, int n)
        --allow-multi is for the harness: the mock-companion run starts a second copy on
        localhost, and it must not close itself because the user's live window is open. */
     if (lp && strstr(lp, "--allow-multi")) { g_allow_multi = 1; log_msg("allow-multi enabled"); }
+    hub_set_dev_env(g_allow_multi);
     g_hMutex = CreateMutexW(NULL, FALSE, L"MeshCoreWin7SingleInstance");
     if (!g_allow_multi && g_hMutex && GetLastError() == ERROR_ALREADY_EXISTS) {
         HWND prev = find_main_window();
@@ -52382,6 +53271,11 @@ int APIENTRY WinMain(HINSTANCE hi, HINSTANCE hp, LPSTR lp, int n)
     }
 
     InitializeCriticalSection(&g_io);
+    InitializeCriticalSection(&g_txq_cs);
+    g_tx_ev = CreateEventW(NULL, FALSE, FALSE, NULL);
+    g_tx_stop = 0;
+    g_tx_thr = CreateThread(NULL, 0, tx_writer_thread, NULL, 0, NULL);
+    if (!g_tx_ev || !g_tx_thr) log_msg("tx: writer thread failed to start");
     InitializeCriticalSection(&g_pend_cs);
     InitializeCriticalSection(&g_txord_cs);
     InitializeCriticalSection(&g_oklik_cs);
@@ -52408,29 +53302,6 @@ int APIENTRY WinMain(HINSTANCE hi, HINSTANCE hp, LPSTR lp, int n)
        the measured message gradient needs. */
     if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) { log_msg("WSAStartup failed"); return fail_exit(1); }
 
-    icc.dwSize = sizeof(icc);
-    icc.dwICC = ICC_TREEVIEW_CLASSES | ICC_BAR_CLASSES | ICC_TAB_CLASSES;
-    InitCommonControlsEx(&icc);
-    log_msg("init: common controls ok");
-
-    g_brush_face = CreateSolidBrush(SKIN_FACE);
-    g_brush_btn  = CreateSolidBrush(SKIN_BTN_FACE);
-    /* Create the app icons before registering the window class: the class icon is what
-       the taskbar button takes at creation, before any WM_SETICON could run. */
-    g_hIconBig = make_app_icon(32);
-    g_hIconSmall = make_app_icon(16);
-    register_classes(hi);
-    log_msg("init: face=%06x button=%06x (pinned classic chrome)",
-            (unsigned)SKIN_FACE, (unsigned)SKIN_BTN_FACE);
-    SetUnhandledExceptionFilter(crash_filter);
-    log_msg("init: icons big=%p small=%p", (void *)g_hIconBig, (void *)g_hIconSmall);
-    /* Explorer caches the taskbar/exe icon by path; if a rebuild changed the icon, tell
-       the shell to re-read this exe so the taskbar button doesn't keep the old bitmap. */
-    {   WCHAR self[MAX_PATH];
-        if (GetModuleFileNameW(NULL, self, MAX_PATH) > 0)
-            SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW, self, NULL);
-    }
-
     hwnd = CreateWindowExW(0, L"MeshCoreMainW", APP_NAME,
                            WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
                            100, 100, 720, 560, NULL, NULL, hi, NULL);
@@ -52443,7 +53314,7 @@ int APIENTRY WinMain(HINSTANCE hi, HINSTANCE hp, LPSTR lp, int n)
     if (lp && strstr(lp, "--sticker-demo")) sticker_demo();
     if (lp && strstr(lp, "--map-demo")) { g_map_demo = 1; switch_tab(ID_TAB_MAP); }
     {   const char *o = lp ? strstr(lp, "--upload-base=") : NULL;
-        if (o) {
+        if (o && g_allow_multi) {
             int i = 0;
             o += 14;
             while (o[i] && o[i] != ' ' && i < (int)sizeof(g_up_base) - 1) {
@@ -52452,6 +53323,8 @@ int APIENTRY WinMain(HINSTANCE hi, HINSTANCE hp, LPSTR lp, int n)
             }
             g_up_base[i] = 0;
             log_msg("upload: base=%s", g_up_base);
+        } else if (o) {
+            log_msg("upload: --upload-base ignored (needs --allow-multi)");
         }
     }
     {   const char *o = lp ? strstr(lp, "--upload-kind=base") : NULL;
@@ -52583,6 +53456,8 @@ int APIENTRY WinMain(HINSTANCE hi, HINSTANCE hp, LPSTR lp, int n)
     }
     cache_write("noconnect-contacts.txt", 0);
     unread_dm_write();
+    tx_writer_stop();
+    vault_wipe_memory();
     log_msg("--- Application Exit ---");
     gdiplus_done();
     log_close();

@@ -106,22 +106,36 @@ extern "C" int32_t __stdcall RoOriginateLanguageException(int32_t error, void *m
 struct log_sink
 {
     std::mutex m;
+    std::mutex cb_m;
     ble_bridge_log_fn fn = nullptr;
     void *ctx = nullptr;
     std::deque<std::string> queue;
 };
 
-static void log_line(log_sink *sink, const char *fmt, ...)
+#define LOG_QUEUE_MAX 512
+static void log_line(log_sink *sink, const char *fmt, ...) noexcept
 {
     char line[1024];
     va_list ap;
     if (!sink) return;
-    va_start(ap, fmt);
-    vsnprintf(line, sizeof(line), fmt, ap);
-    va_end(ap);
-    std::lock_guard<std::mutex> lock(sink->m);
-    if (sink->fn) sink->fn(line, sink->ctx);
-    else sink->queue.push_back(std::string(line));
+    try {
+        va_start(ap, fmt);
+        vsnprintf(line, sizeof(line), fmt, ap);
+        va_end(ap);
+        line[sizeof(line) - 1] = 0;
+        if (sink->fn) {
+            std::lock_guard<std::mutex> cb(sink->cb_m);
+            sink->fn(line, sink->ctx);
+            return;
+        }
+        {
+            std::lock_guard<std::mutex> lock(sink->m);
+            while (sink->queue.size() >= LOG_QUEUE_MAX) sink->queue.pop_front();
+            sink->queue.push_back(std::string(line));
+        }
+    } catch (...) {
+        /* logging must never unwind into WinRT callbacks or the C ABI */
+    }
 }
 
 struct bridge
@@ -130,6 +144,7 @@ struct bridge
     std::wstring target;
     std::wstring pin;
     int port = 5099;
+    std::atomic<int> bound_port{0};
     std::atomic<bool> running{false};
     std::atomic<bool> stopping{false};
     HANDLE stop_ev = NULL;
@@ -234,35 +249,49 @@ static uint64_t parse_address(const std::wstring &s)
 
 struct found_device
 {
-    uint64_t address;
+    uint64_t address = 0;
     std::wstring name;
-    int rssi;
+    int rssi = 0;
+};
+
+struct scan_state
+{
+    std::mutex m;
+    log_sink *sink = nullptr;
+    std::vector<found_device> found;
 };
 
 static std::vector<found_device> scan(int seconds, log_sink *sink, bridge *b, bool all)
 {
-    std::vector<found_device> found;
-    std::mutex m;
+    auto st = std::make_shared<scan_state>();
     BluetoothLEAdvertisementWatcher watcher{nullptr};
+    st->sink = sink;
     try {
         watcher = BluetoothLEAdvertisementWatcher();
         watcher.ScanningMode(BluetoothLEScanningMode::Active);
         auto token = watcher.Received(
-            [&](BluetoothLEAdvertisementWatcher const &, BluetoothLEAdvertisementReceivedEventArgs const &args) {
-                std::wstring name = args.Advertisement().LocalName().c_str();
-                if (all) {
-                    log_line(sink, "adv %012llX rssi=%d name='%s'",
-                        (unsigned long long)args.BluetoothAddress(), (int)args.RawSignalStrengthInDBm(),
-                        to_string(name).c_str());
+            [st, all](BluetoothLEAdvertisementWatcher const &, BluetoothLEAdvertisementReceivedEventArgs const &args) {
+                try {
+                    std::wstring name = args.Advertisement().LocalName().c_str();
+                    std::string sname = to_string(name);
+                    int rssi = (int)args.RawSignalStrengthInDBm();
+                    if (all) {
+                        std::lock_guard<std::mutex> lock(st->m);
+                        if (st->sink)
+                            log_line(st->sink, "adv %012llX rssi=%d name='%s'",
+                                (unsigned long long)args.BluetoothAddress(), rssi, sname.c_str());
+                    }
+                    if (name.empty()) return;
+                    if (!all && name.rfind(L"MeshCore", 0) != 0) return;
+                    std::lock_guard<std::mutex> lock(st->m);
+                    if (!st->sink) return;
+                    for (auto &d : st->found)
+                        if (d.address == args.BluetoothAddress()) return;
+                    st->found.push_back({args.BluetoothAddress(), name, rssi});
+                    log_line(st->sink, "device %s %012llX %d", sname.c_str(),
+                        (unsigned long long)args.BluetoothAddress(), rssi);
+                } catch (...) {
                 }
-                if (name.empty()) return;
-                if (!all && name.rfind(L"MeshCore", 0) != 0) return;
-                std::lock_guard<std::mutex> lock(m);
-                for (auto &d : found)
-                    if (d.address == args.BluetoothAddress()) return;
-                found.push_back({args.BluetoothAddress(), name, (int)args.RawSignalStrengthInDBm()});
-                log_line(sink, "device %s %012llX %d", to_string(name).c_str(),
-                    (unsigned long long)args.BluetoothAddress(), (int)args.RawSignalStrengthInDBm());
             });
         watcher.Start();
         if (b) {
@@ -279,12 +308,18 @@ static std::vector<found_device> scan(int seconds, log_sink *sink, bridge *b, bo
         log_line(sink, "ble error: scan failed");
     }
     if (all) log_line(sink, "watcher status=%d", (int)watcher.Status());
-    return found;
+    std::vector<found_device> out;
+    {
+        std::lock_guard<std::mutex> lock(st->m);
+        st->sink = nullptr;      /* late callbacks may still hold st; they must not touch sink */
+        out = st->found;
+    }
+    return out;
 }
 
 /* ---------- link ---------- */
 
-struct link
+struct link : std::enable_shared_from_this<link>
 {
     BluetoothLEDevice device{nullptr};
     GattCharacteristic rx{nullptr}, tx{nullptr};
@@ -296,10 +331,22 @@ struct link
     std::deque<std::vector<uint8_t>> inbox;
     SOCKET peer = INVALID_SOCKET;
     std::mutex send_m;
+    std::mutex rx_m;
     std::atomic<bool> peer_open{false};
+    winrt::event_token tx_tok{};
+    winrt::event_token conn_tok{};
+    bool tx_tok_ok = false, conn_tok_ok = false;
     log_sink *log = nullptr;
     bridge *owner = nullptr;
 };
+
+static void link_unsubscribe(link &ln)
+{
+    try { if (ln.tx_tok_ok && ln.tx) ln.tx.ValueChanged(ln.tx_tok); } catch (...) {}
+    try { if (ln.conn_tok_ok && ln.device) ln.device.ConnectionStatusChanged(ln.conn_tok); } catch (...) {}
+    ln.tx_tok_ok = false;
+    ln.conn_tok_ok = false;
+}
 
 // The NUS characteristics require an encrypted link with the node's static passkey, so the
 // first connection needs a bond. Windows does that through custom pairing: the app supplies
@@ -364,6 +411,7 @@ static void push_to_client(link &ln, const std::vector<uint8_t> &frame)
     hdr[1] = (unsigned char)(frame.size() & 0xFF);
     hdr[2] = (unsigned char)((frame.size() >> 8) & 0xFF);
     std::lock_guard<std::mutex> lock(ln.send_m);
+    if (!ln.peer_open.load()) return;
     if (!send_all(ln.peer, (const char *)hdr, 3) ||
         (!frame.empty() && !send_all(ln.peer, (const char *)frame.data(), (int)frame.size())))
         ln.peer_open.store(false);
@@ -371,10 +419,14 @@ static void push_to_client(link &ln, const std::vector<uint8_t> &frame)
 
 static bool open_link(link &ln, uint64_t address, const std::wstring &pin, log_sink *log, bridge *b)
 {
-    ln.alive = false;
+    link_unsubscribe(ln);
+    ln.alive.store(false);
     ln.device = nullptr;
-    ln.rx = nullptr;
-    ln.tx = nullptr;
+    {
+        std::lock_guard<std::mutex> rxl(ln.rx_m);
+        ln.rx = nullptr;
+        ln.tx = nullptr;
+    }
     ln.log = log;
     ln.owner = b;
 
@@ -479,13 +531,19 @@ static bool open_link(link &ln, uint64_t address, const std::wstring &pin, log_s
     if (b->stopping.load()) return false;
     auto service = nus;
     auto chars = service.GetCharacteristicsAsync(BluetoothCacheMode::Uncached).get();
-    for (auto const &c : chars.Characteristics()) {
-        if (c.Uuid() == make_guid(RX_UUID)) ln.rx = c;
-        if (c.Uuid() == make_guid(TX_UUID)) ln.tx = c;
-    }
-    if (!ln.rx || !ln.tx) {
-        log_line(log, "ble error: RX/TX characteristics missing");
-        return false;
+    {
+        GattCharacteristic rx{nullptr}, tx{nullptr};
+        for (auto const &c : chars.Characteristics()) {
+            if (c.Uuid() == make_guid(RX_UUID)) rx = c;
+            if (c.Uuid() == make_guid(TX_UUID)) tx = c;
+        }
+        if (!rx || !tx) {
+            log_line(log, "ble error: RX/TX characteristics missing");
+            return false;
+        }
+        std::lock_guard<std::mutex> rxl(ln.rx_m);
+        ln.rx = rx;
+        ln.tx = tx;
     }
 
     try {
@@ -500,23 +558,33 @@ static bool open_link(link &ln, uint64_t address, const std::wstring &pin, log_s
         log_line(log, "ble error: cannot subscribe to TX (status %d)", (int)status);
         return false;
     }
-    ln.tx.ValueChanged([&ln](GattCharacteristic const &, GattValueChangedEventArgs const &args) {
-        auto reader = DataReader::FromBuffer(args.CharacteristicValue());
-        std::vector<uint8_t> b(reader.UnconsumedBufferLength());
-        if (!b.empty()) reader.ReadBytes(b);
-        {
-            std::lock_guard<std::mutex> lock(ln.m);
-            /* decide once while holding the link lock: either queue for the attach window,
-               or send now; never both (the attach flush would duplicate it) */
-            if (!ln.peer_open.load()) {
-                if (ln.inbox.size() >= INBOX_CAP) ln.inbox.pop_front();
-                ln.inbox.push_back(b);
-                ln.cv.notify_all();
-                return;
-            }
-            push_to_client(ln, b);
-        }
-    });
+    {
+        std::weak_ptr<link> wl = ln.weak_from_this();
+        winrt::event_token tok = ln.tx.ValueChanged(
+            [wl](GattCharacteristic const &, GattValueChangedEventArgs const &args) {
+                auto keep = wl.lock();
+                if (!keep) return;
+                link &ln = *keep;
+                try {
+                    auto reader = DataReader::FromBuffer(args.CharacteristicValue());
+                    std::vector<uint8_t> b(reader.UnconsumedBufferLength());
+                    if (!b.empty()) reader.ReadBytes(b);
+                    std::lock_guard<std::mutex> lock(ln.m);
+                    /* decide once while holding the link lock: either queue for the attach window,
+                       or send now; never both (the attach flush would duplicate it) */
+                    if (!ln.peer_open.load()) {
+                        if (ln.inbox.size() >= INBOX_CAP) ln.inbox.pop_front();
+                        ln.inbox.push_back(b);
+                        ln.cv.notify_all();
+                        return;
+                    }
+                    push_to_client(ln, b);
+                } catch (...) {
+                }
+            });
+        ln.tx_tok = tok;
+        ln.tx_tok_ok = true;
+    }
 
     uint16_t mtu = 0;
     try {
@@ -526,12 +594,22 @@ static bool open_link(link &ln, uint64_t address, const std::wstring &pin, log_s
     /* A rebooted node loses the CCCD subscription while Windows may keep the BLE link:
        any later status change means the link has to be rebuilt and re-subscribed. */
     ln.ready_tick = GetTickCount();
-    ln.device.ConnectionStatusChanged([&ln](BluetoothLEDevice const &, auto const &) {
-        if (GetTickCount() - ln.ready_tick < 2500) return;   /* our own connect */
-        log_line(ln.log, "ble: link status changed (connected=%d), relinking",
-            (int)(ln.device.ConnectionStatus() == BluetoothConnectionStatus::Connected));
-        ln.alive.store(false);
-    });
+    {
+        std::weak_ptr<link> wl = ln.weak_from_this();
+        BluetoothLEDevice dev = ln.device;
+        winrt::event_token tok = dev.ConnectionStatusChanged(
+            [wl, dev](BluetoothLEDevice const &, auto const &) {
+                auto keep = wl.lock();
+                if (!keep) return;
+                link &ln = *keep;
+                if (GetTickCount() - ln.ready_tick < 2500) return;   /* our own connect */
+                log_line(ln.log, "ble: link status changed (connected=%d), relinking",
+                    (int)(dev.ConnectionStatus() == BluetoothConnectionStatus::Connected));
+                ln.alive.store(false);
+            });
+        ln.conn_tok = tok;
+        ln.conn_tok_ok = true;
+    }
     if (b->stopping.load()) return false;
     ln.alive.store(true);
     log_line(log, "ble connected %s %012llX mtu=%u", to_string(ln.device.Name()).c_str(),
@@ -542,9 +620,15 @@ static bool open_link(link &ln, uint64_t address, const std::wstring &pin, log_s
 // Write one protocol frame to the node (no length header over BLE).
 static bool write_frame(link &ln, const std::vector<uint8_t> &frame)
 {
+    GattCharacteristic rx{nullptr};
     if (!ln.alive.load()) return false;
+    {
+        std::lock_guard<std::mutex> rxl(ln.rx_m);
+        rx = ln.rx;
+    }
+    if (!rx) return false;
     try {
-        auto res = ln.rx.WriteValueWithResultAsync(
+        auto res = rx.WriteValueWithResultAsync(
                        buffer_from(frame), GattWriteOption::WriteWithResponse).get();
         if (res.Status() != GattCommunicationStatus::Success) {
             log_line(ln.log, "ble error: write status %d", (int)res.Status());
@@ -624,7 +708,8 @@ static void tcp_reader(link &ln, SOCKET s, bridge *b)
 static void bridge_run(bridge *b)
 {
     uint64_t address;
-    link ln;
+    auto lnh = std::make_shared<link>();
+    link &ln = *lnh;
 
     if (b->stopping.load()) return;
     ln.log = &b->sink;
@@ -664,7 +749,7 @@ static void bridge_run(bridge *b)
         if (b->stopping.load()) { close_sock(b->srv); return; }
         {
             int yes = 1;
-            setsockopt(s, SOL_SOCKET, SO_REUSEADDR, (const char *)&yes, sizeof(yes));
+            setsockopt(s, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char *>(&yes), sizeof(yes));
             {
                 sockaddr_in sa;
                 memset(&sa, 0, sizeof(sa));
@@ -677,11 +762,19 @@ static void bridge_run(bridge *b)
                     close_sock(b->srv);
                     return;
                 }
+                {
+                    sockaddr_in got;
+                    int glen = (int)sizeof(got);
+                    if (getsockname(s, (sockaddr *)&got, &glen) == 0 && got.sin_port != 0)
+                        b->bound_port.store((int)ntohs(got.sin_port));
+                    else
+                        b->bound_port.store(b->port);
+                }
                 listen(s, 1);
             }
         }
     }
-    log_line(&b->sink, "listening %d", b->port);
+    log_line(&b->sink, "listening %d", b->bound_port.load());
 
     /* wait for one client (the GUI or the hub); select keeps stop responsive */
     for (;;) {
@@ -733,7 +826,8 @@ static void bridge_run(bridge *b)
         }
     }
 
-    std::thread reader(tcp_reader, std::ref(ln), ln.peer, b);
+    SOCKET peer = ln.peer;
+    std::thread reader([lnh, peer, b]() { tcp_reader(*lnh, peer, b); });
 
     for (;;) {
         if (b->stopping.load() || !ln.peer_open.load()) break;
@@ -749,7 +843,7 @@ static void bridge_run(bridge *b)
     }
 
     ln.alive.store(false);
-    ln.peer_open.store(false);
+    { std::lock_guard<std::mutex> lock(ln.send_m); ln.peer_open.store(false); }
     close_sock(b->peer);
     if (reader.joinable()) reader.join();
     close_sock(b->srv);
@@ -818,40 +912,68 @@ extern "C" ble_bridge_handle ble_bridge_start(const char *target_utf8, const cha
 
 extern "C" void ble_bridge_stop(ble_bridge_handle h, unsigned int wait_ms)
 {
-    std::shared_ptr<bridge> *hp;
-    std::shared_ptr<bridge> b;
-    if (!h) return;
-    hp = (std::shared_ptr<bridge> *)h;
-    b = *hp;
-    delete hp;
-    b->stopping.store(true);
-    if (b->stop_ev) SetEvent(b->stop_ev);
-    close_sock(b->peer);
-    close_sock(b->srv);
-    if (b->worker.joinable()) {
-        if (WaitForSingleObject(b->worker.native_handle(), wait_ms) == WAIT_OBJECT_0)
-            b->worker.join();
-        else
-            b->worker.detach();   /* the worker keeps its shared_ptr and exits later */
+    try {
+        std::shared_ptr<bridge> *hp;
+        std::shared_ptr<bridge> b;
+        if (!h) return;
+        hp = (std::shared_ptr<bridge> *)h;
+        b = *hp;
+        delete hp;
+        b->stopping.store(true);
+        if (b->stop_ev) SetEvent(b->stop_ev);
+        /* wake the reader with shutdown; the worker closes the handle after joining it,
+           so the SOCKET number is never closed under a blocking recv/select */
+        {
+            SOCKET p = b->peer.load();
+            if (p != INVALID_SOCKET) shutdown(p, SD_BOTH);
+        }
+        close_sock(b->srv);
+        if (b->worker.joinable()) {
+            try {
+                if (WaitForSingleObject(b->worker.native_handle(), wait_ms) == WAIT_OBJECT_0)
+                    b->worker.join();
+                else
+                    b->worker.detach();   /* the worker keeps its shared_ptr and exits later */
+            } catch (...) {
+                try { b->worker.detach(); } catch (...) {}
+            }
+        }
+    } catch (...) {
+    }
+}
+
+extern "C" int ble_bridge_port(ble_bridge_handle h)
+{
+    try {
+        std::shared_ptr<bridge> *hp;
+        if (!h) return 0;
+        hp = (std::shared_ptr<bridge> *)h;
+        return (*hp)->bound_port.load();
+    } catch (...) {
+        return 0;
     }
 }
 
 extern "C" int ble_bridge_running(ble_bridge_handle h)
 {
-    std::shared_ptr<bridge> *hp;
-    if (!h) return 0;
-    hp = (std::shared_ptr<bridge> *)h;
-    return (*hp)->running.load() ? 1 : 0;
+    try {
+        std::shared_ptr<bridge> *hp;
+        if (!h) return 0;
+        hp = (std::shared_ptr<bridge> *)h;
+        return (*hp)->running.load() ? 1 : 0;
+    } catch (...) {
+        return 0;
+    }
 }
 
 extern "C" int ble_bridge_read_line(ble_bridge_handle h, char *out, int cap)
 {
-    std::shared_ptr<bridge> *hp;
-    std::shared_ptr<bridge> b;
-    if (!h || !out || cap <= 0) return 0;
-    hp = (std::shared_ptr<bridge> *)h;
-    b = *hp;
-    {
+    try {
+        std::shared_ptr<bridge> *hp;
+        std::shared_ptr<bridge> b;
+        if (!h || !out || cap <= 0) return 0;
+        hp = (std::shared_ptr<bridge> *)h;
+        b = *hp;
         std::lock_guard<std::mutex> lock(b->sink.m);
         if (b->sink.queue.empty()) return 0;
         {
@@ -862,34 +984,40 @@ extern "C" int ble_bridge_read_line(ble_bridge_handle h, char *out, int cap)
             out[n] = 0;
         }
         b->sink.queue.pop_front();
+        return 1;
+    } catch (...) {
+        return 0;
     }
-    return 1;
 }
 
 extern "C" int ble_bridge_scan(int seconds, ble_bridge_log_fn log_fn, void *log_ctx)
 {
-    log_sink sink;
-    int count = -1;
-    if (seconds < 1) seconds = 1;
-    sink.fn = log_fn;
-    sink.ctx = log_ctx;
-    if (!ble_bridge_supported()) return -1;
     try {
-        init_apartment(apartment_type::multi_threaded);
-    } catch (hresult_error const &e) {
-        log_line(&sink, "ble error: Windows Runtime unavailable 0x%08X", (unsigned)e.code());
-        return -1;
+        log_sink sink;
+        int count = -1;
+        if (seconds < 1) seconds = 1;
+        sink.fn = log_fn;
+        sink.ctx = log_ctx;
+        if (!ble_bridge_supported()) return -1;
+        try {
+            init_apartment(apartment_type::multi_threaded);
+        } catch (hresult_error const &e) {
+            log_line(&sink, "ble error: Windows Runtime unavailable 0x%08X", (unsigned)e.code());
+            return -1;
+        } catch (...) {
+            log_line(&sink, "ble error: Windows Runtime unavailable");
+            return -1;
+        }
+        try {
+            auto devices = scan(seconds, &sink, NULL, false);
+            count = (int)devices.size();
+            log_line(&sink, "scan done: %d MeshCore device(s)", count);
+        } catch (...) {
+            log_line(&sink, "ble error: scan failed");
+            count = -1;
+        }
+        return count;
     } catch (...) {
-        log_line(&sink, "ble error: Windows Runtime unavailable");
         return -1;
     }
-    try {
-        auto devices = scan(seconds, &sink, NULL, false);
-        count = (int)devices.size();
-        log_line(&sink, "scan done: %d MeshCore device(s)", count);
-    } catch (...) {
-        log_line(&sink, "ble error: scan failed");
-        count = -1;
-    }
-    return count;
 }

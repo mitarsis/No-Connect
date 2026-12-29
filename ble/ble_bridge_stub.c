@@ -16,6 +16,8 @@ void ble_bridge_stop(ble_bridge_handle h, unsigned int wait_ms)
     (void)h; (void)wait_ms;
 }
 
+int ble_bridge_port(ble_bridge_handle h) { (void)h; return 0; }
+
 int ble_bridge_running(ble_bridge_handle h) { (void)h; return 0; }
 
 int ble_bridge_read_line(ble_bridge_handle h, char *out, int cap)

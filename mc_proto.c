@@ -628,13 +628,13 @@ int mc_dm_key_valid(const unsigned char expanded_priv[64])
     return 1;
 }
 
-int mc_dm_shared(const unsigned char expanded_priv[64], const unsigned char peer_pub[32],
+int mc_dm_shared(const unsigned char scalar_in[32], const unsigned char peer_pub[32],
                  unsigned char out[32])
 {
     unsigned char scalar[32], mont[32];
-    if (!expanded_priv || !peer_pub || !out) return 0;
+    if (!scalar_in || !peer_pub || !out) return 0;
     if (!mc_ed_to_mont(peer_pub, mont)) return 0;
-    memcpy(scalar, expanded_priv, 32);
+    memcpy(scalar, scalar_in, 32);
     scalar[0] &= 248;
     scalar[31] = (unsigned char)((scalar[31] & 127) | 64);
     mc_scalarmult(out, scalar, mont);

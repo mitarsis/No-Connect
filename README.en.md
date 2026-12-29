@@ -18,7 +18,7 @@
 
 <p align="center">
   <img alt="Status: beta" src="https://img.shields.io/badge/status-beta-yellow">
-  <img alt="Version 0.2.0-beta" src="https://img.shields.io/badge/version-0.2.0--beta-blue">
+  <img alt="Version 0.2.1-beta" src="https://img.shields.io/badge/version-0.2.1--beta-blue">
   <img alt="Windows 7 SP1 and later" src="https://img.shields.io/badge/Windows-7%20SP1%2B-0078D6">
   <img alt="MIT License" src="https://img.shields.io/badge/license-MIT-green">
 </p>
@@ -95,7 +95,7 @@ computer ── USB/COM · TCP · BLE ── companion node ── radio ── 
 
 Ready-to-run builds are in **[Releases](https://github.com/mitarsis/No-Connect/releases/latest)**:
 
-- **`NoConnect-0.2.0-beta-win32.zip`** — the client, sample settings, README and `docs`;
+- **`NoConnect-0.2.1-beta-win32.zip`** — the client, sample settings, README and `docs`;
 - client only — `noconnect.exe`: Bluetooth LE on Windows 10/11 is built in, no separate helper is needed.
 
 No installation: unpack into any folder and run `noconnect.exe` (settings and data stay beside it).
@@ -140,10 +140,16 @@ All docs except this README are in Russian.
 - Pictures are fetched automatically only from `meshpic.org` and `basepic.com`.
 - Logs and diagnostics contain no message text; passwords and PINs are masked, the frame dump does
   not print secrets, a channel invite is logged without its key.
+- Optionally the identity key and ini secrets (PINs, room passwords, channel keys) can be moved into
+  an encrypted `noconnect-vault.dat`: **Help → Secret protection…** (DPAPI of the current Windows
+  user plus an optional master password for moving the folder). Message history and old backups are
+  not encrypted by it.
 - Live DM delivery and room login were verified through a mock node; full verification needs a second
   node. Early beta (0.2.x): UI and local file formats may change.
 - Bug report: **Help → Report a problem** saves `noconnect-diagnostics.txt`, copies it to the clipboard
-  and opens the GitHub new-issue page.
+  and opens the GitHub new-issue page. After a crash a text `noconnect-crash-*.txt` is written next to
+  the exe; the full minidump (it may contain message text and keys) is off by default and must be
+  enabled with `crashdump=1` in the ini.
 
 ## Building
 

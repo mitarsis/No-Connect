@@ -17,6 +17,9 @@
 *.bak
 # the node identity file is a secret: never in the repo
 noconnect-identity.txt
+# the encrypted secret vault and its temp file are local secrets too
+noconnect-vault.dat
+noconnect-vault.dat.new
 # generated caches and the user's own backup: local data, not sources
 noconnect-contacts.txt
 noconnect-backup.txt

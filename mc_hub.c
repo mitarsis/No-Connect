@@ -108,6 +108,14 @@ static void outq_reset(outq_t *q)
     q->failed = 0;
 }
 
+static void outq_free(outq_t *q)
+{
+    free(q->buf);
+    q->buf = NULL;
+    q->cap = 0;
+    outq_reset(q);
+}
+
 static void outq_attach(outq_t *q, SOCKET s)
 {
     q->s = s;
@@ -212,6 +220,8 @@ typedef struct {
     int     raw_n;                     /* pending CMD_SEND_RAW_PACKET replies */
     DWORD   raw_t;                     /* deadline of the oldest pending raw command */
     int     raw_unsupported;           /* firmware refused 0x41 as unsupported on this link */
+    unsigned char *hold;               /* client frames held while raw_n > 0: [0x3C][len][body]... */
+    int     hold_len, hold_cap;
     /* channel slots learned from this node's CHANNEL_INFO (0x12) frames, RAM only: the
        raw channel send builds GRP_TXT itself with the slot's PSK */
     unsigned char ch_ok[HUB_CHANS];
@@ -721,7 +731,15 @@ static int seen_mark(int node, unsigned int chan, unsigned int ts, unsigned long
         }
     if (slot < 0) {
         if (g_seen_n < SEEN_MAX) slot = g_seen_n++;
-        else { slot = g_seen_head; g_seen_head = (g_seen_head + 1) % SEEN_MAX; }
+        else {
+            int oldc;
+            slot = g_seen_head;
+            g_seen_head = (g_seen_head + 1) % SEEN_MAX;
+            oldc = mask_class(g_seen[slot].mask);
+            if (oldc == 1) g_only_primary--;
+            else if (oldc == 3) g_only_other--;
+            else if (oldc == 2) g_both--;
+        }
         g_seen[slot].chan = chan;
         g_seen[slot].ts = ts;
         g_seen[slot].hash = hash;
@@ -1096,6 +1114,80 @@ static unsigned char ack_rand_byte(void)
     return (unsigned char)(x & 0xFF);
 }
 
+/* Client frames aimed at a node while the hub has a CMD_SEND_RAW_PACKET reply pending
+   are held here and released once the raw FIFO drains. Without this an ordinary client
+   command's PKT_OK/PKT_ERR reply could be eaten by raw_handle_reply (or the other way
+   round) because the companion protocol carries no request id on 0x00/0x01. */
+#define NODE_HOLD_MAX (64 * 1024)
+
+static void node_hold_free(node_t *nd)
+{
+    free(nd->hold);
+    nd->hold = NULL;
+    nd->hold_len = 0;
+    nd->hold_cap = 0;
+}
+
+static void node_hold_clear(node_t *nd)
+{
+    nd->hold_len = 0;
+}
+
+static int node_hold_client_frame(node_t *nd, const unsigned char *body, int len)
+{
+    int need, nc;
+    unsigned char *nb;
+    if (!nd || !body || len < 0 || len > RXBUF - 3) return 0;
+    need = 3 + len;
+    if (nd->hold_len + need > NODE_HOLD_MAX) {
+        logf_("hub: '%s' client frame backlog full, dropping 0x%02x",
+              nd->name, body[0]);
+        return 0;
+    }
+    if (nd->hold_len + need > nd->hold_cap) {
+        nc = nd->hold_cap ? nd->hold_cap : 4096;
+        while (nc < nd->hold_len + need) {
+            if (nc >= NODE_HOLD_MAX / 2) { nc = NODE_HOLD_MAX; break; }
+            nc *= 2;
+        }
+        if (nc > NODE_HOLD_MAX) nc = NODE_HOLD_MAX;
+        nb = (unsigned char *)realloc(nd->hold, (size_t)nc);
+        if (!nb) return 0;
+        nd->hold = nb;
+        nd->hold_cap = nc;
+    }
+    nd->hold[nd->hold_len] = 0x3C;
+    nd->hold[nd->hold_len + 1] = (unsigned char)(len & 0xFF);
+    nd->hold[nd->hold_len + 2] = (unsigned char)((len >> 8) & 0xFF);
+    memcpy(nd->hold + nd->hold_len + 3, body, (size_t)len);
+    nd->hold_len += need;
+    return 1;
+}
+
+static void node_flush_hold(node_t *nd)
+{
+    if (!nd || nd->raw_n > 0) return;
+    while (nd->hold_len >= 3) {
+        int len;
+        if (nd->hold[0] != 0x3C) {
+            memmove(nd->hold, nd->hold + 1, (size_t)(--nd->hold_len));
+            continue;
+        }
+        len = (int)nd->hold[1] | ((int)nd->hold[2] << 8);
+        if (len > RXBUF - 3 || nd->hold_len < 3 + len) break;
+        send_frame(nd, nd->hold + 3, len);
+        memmove(nd->hold, nd->hold + 3 + len, (size_t)(nd->hold_len - 3 - len));
+        nd->hold_len -= 3 + len;
+    }
+}
+
+static int node_send_client_frame(node_t *nd, const unsigned char *body, int len)
+{
+    if (!nd) return 0;
+    if (nd->raw_n > 0) return node_hold_client_frame(nd, body, len);
+    return send_frame(nd, body, len) == 0;
+}
+
 /* ---------- raw command queue: early ACKs and raw DMs share one reply FIFO ---------- */
 
 static int raw_q_push(node_t *nd, int kind, int ctx)
@@ -1231,7 +1323,7 @@ static void raw_tx_fallback(int ctx_idx)
             logf_(t->is_chan ? "rawchan: channel '%s' falls back to standard send via '%s'"
                              : "rawsend: DM for '%s' falls back to standard send via '%s'",
                   t->cname, g_node[t->client_route].name);
-            send_frame(&g_node[t->client_route], t->cmd, t->cmd_len);
+            node_send_client_frame(&g_node[t->client_route], t->cmd, t->cmd_len);
         } else {
             unsigned char err[4];
             err[0] = PKT_HUB_ERROR; err[1] = (unsigned char)t->client_route;
@@ -1244,7 +1336,7 @@ static void raw_tx_fallback(int ctx_idx)
         logf_(t->is_chan ? "rawchan: channel '%s' falls back to standard send via '%s'"
                          : "rawsend: DM for '%s' falls back to standard send via '%s'",
               t->cname, g_node[g_primary].name);
-        send_frame(&g_node[g_primary], t->cmd, t->cmd_len);
+        node_send_client_frame(&g_node[g_primary], t->cmd, t->cmd_len);
     } else {
         unsigned char err[4];
         err[0] = PKT_HUB_ERROR; err[1] = (unsigned char)(g_primary < 0 ? 0xFF : g_primary);
@@ -1357,6 +1449,7 @@ static int raw_handle_reply(int i, const unsigned char *b, int n)
                   nd->name, nd->raw_n);
         else
             raw_tx_accepted(ctx);
+        node_flush_hold(nd);
         return 1;
     }
     if (code == 1 || code < 0) {
@@ -1374,6 +1467,7 @@ static int raw_handle_reply(int i, const unsigned char *b, int n)
             else
                 raw_tx_fail(ctxs[k], 1, code);
         }
+        node_flush_hold(nd);
         return 1;
     }
     raw_q_pop(nd, &kind, &ctx);
@@ -1383,6 +1477,7 @@ static int raw_handle_reply(int i, const unsigned char *b, int n)
     } else {
         raw_tx_fail(ctx, 0, code);
     }
+    node_flush_hold(nd);
     return 1;
 }
 
@@ -1419,6 +1514,7 @@ static void raw_tick(DWORD now)
                 else
                     raw_tx_fail(ctxs[k], 2, 0);
             }
+            node_flush_hold(nd);
         }
     }
 }
@@ -1577,6 +1673,7 @@ static int raw_send_intercept(int client_route, const unsigned char *cmd, int cl
     }
     if (ctx < 0) return 0;
     t = &g_raw_tx[ctx];
+    if (clen <= 0 || clen > (int)sizeof(t->cmd)) return 0;
     memset(t, 0, sizeof(*t));
     t->client_route = client_route;
     t->cmd_len = clen;
@@ -1739,6 +1836,7 @@ static int raw_chan_intercept(int client_route, const unsigned char *cmd, int cl
         sec = g_primary;
     }
     t = &g_raw_tx[ctx];
+    if (clen <= 0 || clen > (int)sizeof(t->cmd)) return 0;
     memset(t, 0, sizeof(*t));
     t->client_route = client_route;
     t->cmd_len = clen;
@@ -2093,10 +2191,16 @@ static void node_close(int i);
    framing as a TCP companion, so the socket code works unchanged once it prints "listening
    <port>". MESHCORE_BLE_EXE is for the tests (a value with arguments is allowed, e.g.
    "python.exe fake_helper.py"). */
+static int g_hub_dev_env = 0;   /* set by the client only when --allow-multi is on */
+
+void hub_set_dev_env(int on) { g_hub_dev_env = on ? 1 : 0; }
+
 static int hub_ble_prefix(WCHAR *out, int cap)
 {
     WCHAR env[1024];
-    DWORD n = GetEnvironmentVariableW(L"MESHCORE_BLE_EXE", env, 1024);
+    DWORD n;
+    if (!g_hub_dev_env) return 0;
+    n = GetEnvironmentVariableW(L"MESHCORE_BLE_EXE", env, 1024);
     if (n > 0 && n < 1024) {
         wcsncpy(out, env, (size_t)cap - 1);
         out[cap - 1] = 0;
@@ -2130,28 +2234,31 @@ static int hub_ble_spawn(int i)
     STARTUPINFOW si;
     PROCESS_INFORMATION pi;
     HANDLE rd = INVALID_HANDLE_VALUE, wr = INVALID_HANDLE_VALUE;
-    int port = hub_free_port();
-    if (port <= 0) return 0;
+    int port = 0;
     if (!hub_ble_prefix(prefix, 1024)) {
         if (!ble_bridge_supported()) {
             logf_("node '%s': Bluetooth LE needs Windows 10/11", nd->name);
             return 0;
         }
+        /* port 0: the bridge binds an OS-assigned port itself (no free-port race); the
+           real number comes back through ble_bridge_port() when it logs listening. */
         nd->ble_bridge = ble_bridge_start(nd->ble_target,
-            nd->ble_pin[0] ? nd->ble_pin : "123456", port, NULL, NULL);
+            nd->ble_pin[0] ? nd->ble_pin : "123456", 0, NULL, NULL);
         if (!nd->ble_bridge) {
             logf_("node '%s': cannot start the built-in Bluetooth LE bridge", nd->name);
             return 0;
         }
         nd->ble_listening = 0;
         nd->ble_line_n = 0;
-        nd->ble_port = port;
+        nd->ble_port = 0;
         strcpy(nd->host, "127.0.0.1");
-        nd->port = port;
-        logf_("node '%s': starting built-in Bluetooth LE for '%s' (local port %d)",
-              nd->name, nd->ble_target, port);
+        nd->port = 0;
+        logf_("node '%s': starting built-in Bluetooth LE for '%s' (local port auto)",
+              nd->name, nd->ble_target);
         return 1;
     }
+    port = hub_free_port();
+    if (port <= 0) return 0;
     MultiByteToWideChar(CP_UTF8, 0, nd->ble_target, -1, wtarget, 128);
     MultiByteToWideChar(CP_ACP, 0, nd->ble_pin[0] ? nd->ble_pin : "123456", -1, wpin, 32);
     swprintf(cmd, 1400, L"%s --connect \"%s\" --pin \"%s\" --port %d", prefix, wtarget, wpin, port);
@@ -2194,6 +2301,14 @@ static void hub_ble_line(node_t *nd, char *line)
     if (!line[0]) return;
     if (strncmp(line, "listening", 9) == 0) {
         nd->ble_listening = 1;
+        if (nd->ble_bridge) {
+            int bp = ble_bridge_port(nd->ble_bridge);
+            if (bp > 0) {
+                nd->ble_port = bp;
+                nd->port = bp;
+                strcpy(nd->host, "127.0.0.1");
+            }
+        }
         nd->t_retry = now_ms() + CONNECT_MS;
         nd->reason = HUB_WHY_NONE;
     } else if (strstr(line, "pairing failed") || strstr(line, "check the PIN") ||
@@ -2287,6 +2402,9 @@ static void node_close(int i)
     g_node[i].h = INVALID_HANDLE_VALUE;
     g_node[i].state = 0;
     g_node[i].rx_len = 0;
+    g_node[i].raw_n = 0;
+    g_node[i].raw_t = 0;
+    node_hold_clear(&g_node[i]);
     g_node[i].hs_ok = 0;
     g_node[i].t_hb = 0;
     g_node[i].t_seen = 0;
@@ -2408,6 +2526,13 @@ static void node_try_connect(int i)
             return;
         }
         if (!nd->ble_listening) { nd->state = 1; return; }
+        if (nd->port <= 0) {
+            int bp = nd->ble_bridge ? ble_bridge_port(nd->ble_bridge) : 0;
+            if (bp <= 0) { nd->state = 1; nd->t_retry = now_ms() + CONNECT_MS; return; }
+            nd->ble_port = bp;
+            nd->port = bp;
+            strcpy(nd->host, "127.0.0.1");
+        }
     }
     if (nd->is_com) {
         if (com_open(nd)) {
@@ -2604,6 +2729,15 @@ static void client_close(void)
     outq_reset(&g_client_out);
     /* raw sends belong to the client that asked for them; its session is gone */
     for (k = 0; k < RAW_TX_MAX; k++) g_raw_tx[k].used = 0;
+    for (k = 0; k < g_nodes; k++) {
+        g_node[k].raw_n = 0;
+        g_node[k].raw_t = 0;
+        node_hold_clear(&g_node[k]);
+    }
+    /* the region key came from that client's session; do not keep using it for the next one */
+    if (g_scope_on) logf_("scope: cleared on client disconnect");
+    sec_zero(g_scope_key, sizeof(g_scope_key));
+    g_scope_on = 0;
 }
 
 static void client_accept(void)
@@ -2665,7 +2799,7 @@ static void client_read(void)
                            raw_chan_intercept(idx, inner, ilen)) {
                     /* the hub builds the channel GRP_TXT itself and sends it via this node */
                 } else {
-                    send_frame(&g_node[idx], inner, ilen);
+                    node_send_client_frame(&g_node[idx], inner, ilen);
                     /* a setting or a lookup aimed at a secondary: hold the answer for it, or
                        the client would never learn what the node actually kept */
                     if (ilen >= 1) {
@@ -2768,7 +2902,7 @@ static void client_read(void)
                 logf_("hub: primary is down, frame 0x%02x dropped", body[0]);
             }
         } else {
-            send_frame(&g_node[g_primary], body, len);
+            node_send_client_frame(&g_node[g_primary], body, len);
         }
         memmove(g_client_buf, g_client_buf + i0 + 3 + len,
                 (size_t)(g_client_len - i0 - 3 - len));
@@ -2919,8 +3053,13 @@ static void reload_config(void)
     client_close();
     for (i = 0; i < g_nodes; i++) {
         node_close(i);
-        free(g_node[i].rx);
-        g_node[i].rx = NULL;
+        if (g_node[i].rx) {
+            sec_zero(g_node[i].rx, RXBUF);
+            free(g_node[i].rx);
+            g_node[i].rx = NULL;
+        }
+        outq_free(&g_node[i].out);
+        node_hold_free(&g_node[i]);
     }
     g_nodes = 0;
     g_primary = 0;
@@ -2969,13 +3108,13 @@ static void reload_config(void)
 /* the node list from the client's ini: "Name@addr,Name@addr" */
 static int hub_parse_nodes(const char *list)
 {
-    char buf[512];
+    char buf[1024];
     char *p;
     strncpy(buf, list, sizeof(buf) - 1);
     buf[sizeof(buf) - 1] = 0;
     p = buf;
     while (*p) {
-        char *comma = strchr(p, ',');
+        char *comma = strpbrk(p, ",;");
         if (comma) *comma = 0;
         while (*p == ' ' || *p == '\t') p++;
         if (*p) add_node(p);
@@ -3128,6 +3267,18 @@ static int hub_common(HANDLE ready)
                 }
             }
         }
+        /* An outq that failed to grow (2 MB cap / OOM) or hit a hard send error marks
+           the peer failed; close it instead of silently dropping every later frame. */
+        if (g_client != INVALID_SOCKET && g_client_out.failed) {
+            logf_("client: send queue failed, closing the session");
+            client_close();
+        }
+        for (i = 0; i < g_nodes; i++) {
+            if (g_node[i].state == 2 && g_node[i].out.failed) {
+                logf_("node '%s': send queue failed, closing the link", g_node[i].name);
+                node_close(i);
+            }
+        }
         for (i = 0; i < g_nodes; i++) {
             node_t *nd = &g_node[i];
             if (nd->is_com && nd->state == 2) com_read(i);   /* no socket: poll the port */
@@ -3173,7 +3324,7 @@ static int hub_common(HANDLE ready)
         }
         pick_primary();
         if (g_ident_on) echo_tick(now);
-        if (g_ack_on || g_send_on) raw_tick(now);
+        if (g_ack_on || g_send_on || g_chanraw_on) raw_tick(now);
         if (g_wait_parked) {
             if (g_refresh_done && g_contacts_ready && !g_ask_mask) {
                 g_wait_parked = 0;
@@ -3281,9 +3432,16 @@ static int hub_common(HANDLE ready)
     client_close();
     for (i = 0; i < g_nodes; i++) {
         node_close(i);
-        free(g_node[i].rx);
-        g_node[i].rx = NULL;
+        if (g_node[i].rx) {
+            sec_zero(g_node[i].rx, RXBUF);
+            free(g_node[i].rx);
+            g_node[i].rx = NULL;
+        }
+        outq_free(&g_node[i].out);
+        node_hold_free(&g_node[i]);
     }
+    outq_free(&g_client_out);
+    echo_clear_key("hub stop");
     if (g_listen != INVALID_SOCKET) { closesocket(g_listen); g_listen = INVALID_SOCKET; }
     if (g_log) { fclose(g_log); g_log = NULL; }
     free(g_client_buf);
@@ -3322,7 +3480,11 @@ static void hub_reset_state(void)
     g_cnt_chansent = g_cnt_chanfb = 0;
     g_echo_seen_n = 0;
     g_echo_seen_head = 0;
-    for (i = 0; i < g_nodes; i++) { free(g_node[i].rx); g_node[i].rx = NULL; }
+    for (i = 0; i < g_nodes; i++) {
+        if (g_node[i].rx) { sec_zero(g_node[i].rx, RXBUF); free(g_node[i].rx); g_node[i].rx = NULL; }
+        outq_free(&g_node[i].out);
+        node_hold_free(&g_node[i]);
+    }
     memset(g_node, 0, sizeof(g_node));
     g_nodes = 0;
     g_primary = 0;
@@ -3332,7 +3494,7 @@ static void hub_reset_state(void)
     g_hub_ready = NULL;
     g_listen = INVALID_SOCKET;
     g_client = INVALID_SOCKET;
-    outq_reset(&g_client_out);
+    outq_free(&g_client_out);
     g_client_rx_t = 0;
     g_client_len = 0;
     free(g_client_buf);

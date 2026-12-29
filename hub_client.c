@@ -193,7 +193,11 @@ static const WCHAR *hub_down_text(unsigned int sec, unsigned char why, WCHAR *bu
     default: break;
     }
     if (rx) { wcsncpy(buf, rx, (size_t)cap - 1); buf[cap - 1] = 0; return buf; }
-    if (!sec) { wcsncpy(buf, tr(L"\u043d\u0435 \u0432 \u0441\u0435\u0442\u0438"), (size_t)cap); return buf; }
+    if (!sec) {
+        wcsncpy(buf, tr(L"\u043d\u0435 \u0432 \u0441\u0435\u0442\u0438"), (size_t)cap - 1);
+        buf[cap - 1] = 0;
+        return buf;
+    }
     if (sec < 60)
         swprintf(buf, (size_t)cap, tr(L"\u043d\u0435\u0442 \u0441\u0432\u044f\u0437\u0438 %u \u0441"), sec);
     else
@@ -935,7 +939,7 @@ static int hub_maybe_start(void)
         hub_set_chanvia(g_hub_chanvia);
         g_hub_thread = CreateThread(NULL, 0, hub_thread_inline, NULL, 0, NULL);
         if (!g_hub_thread) { log_msg("hub: could not start the embedded hub"); return 0; }
-        {   char safe[640];
+        {   char safe[1280];
             redact_pin_params(g_hub_nodes_cfg, safe, (int)sizeof(safe));
             log_msg("hub: starting the embedded hub from hubnodes= (%s), log %s",
                     safe, g_hub_log_path);
@@ -974,7 +978,7 @@ static int hub_maybe_start(void)
    its address. */
 static void hub_edit_from_cfg(void)
 {
-    char buf[512], *p;
+    char buf[1024], *p;
     g_hub_edit_n = 0;
     if (!g_hub_nodes_cfg[0]) {
         int i;
@@ -1400,12 +1404,12 @@ static void hub_restart(void)
 /* rows -> ini + restart, only when the list actually changed */
 static void hub_cfg_commit(void)
 {
-    char old[512];
+    char old[sizeof(g_hub_nodes_cfg)];
     int switched = 0;
     strncpy(old, g_hub_nodes_cfg, sizeof(old) - 1);
     old[sizeof(old) - 1] = 0;
     hub_edit_to_cfg();
-    {   char safe[640];
+    {   char safe[1280];
         redact_pin_params(g_hub_nodes_cfg, safe, (int)sizeof(safe));
         log_msg("hub: node list = '%s'", safe);
     }

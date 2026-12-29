@@ -45,7 +45,7 @@ rem lazily through combase.dll, so the linked exe keeps Windows 7 imports.
 cl /nologo /c /std:c++17 /EHsc /O2 /MT /GS /W4 /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS /D_WIN32_WINNT=0x0601 /D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS /Fo:ble_bridge.obj ble\ble_bridge.cpp
 if errorlevel 1 ( echo [!] BLE bridge build failed & exit /b 1 )
 
-cl /nologo /O2 /MT /GS /W4 /D_WIN32_WINNT=0x0601 /DAPP_BUILD=\"%APP_BUILD%\" /Fe:noconnect.exe noconnect.c mc_proto.c mc_hub.c ble_bridge.obj %APPRES% %MAPRES% %EMOJIRES% ws2_32.lib user32.lib gdi32.lib comctl32.lib shell32.lib comdlg32.lib advapi32.lib winmm.lib gdiplus.lib shlwapi.lib msimg32.lib wininet.lib winhttp.lib ole32.lib oleaut32.lib /link /SUBSYSTEM:WINDOWS,5.01
+cl /nologo /O2 /MT /GS /W4 /D_WIN32_WINNT=0x0601 /DAPP_BUILD=\"%APP_BUILD%\" /Fe:noconnect.exe noconnect.c mc_proto.c mc_hub.c vault.c ble_bridge.obj %APPRES% %MAPRES% %EMOJIRES% ws2_32.lib user32.lib gdi32.lib comctl32.lib shell32.lib comdlg32.lib advapi32.lib winmm.lib gdiplus.lib shlwapi.lib msimg32.lib wininet.lib winhttp.lib ole32.lib oleaut32.lib bcrypt.lib crypt32.lib /link /SUBSYSTEM:WINDOWS,5.01
 if errorlevel 1 ( echo [!] build failed & exit /b 1 )
 
 echo [ok] noconnect.exe built (x86, subsystem 5.01, static CRT, build %APP_BUILD%)

@@ -118,9 +118,9 @@ void mc_aes128_ecb(const unsigned char key[16], const unsigned char *in,
                    unsigned char *out, int len, int encrypt);
 /* The 64-byte expanded MeshCore identity key (clamped Ed25519 scalar + nonce prefix). */
 int mc_dm_key_valid(const unsigned char expanded_priv[64]);
-/* X25519 shared secret as MeshCore computes it: scalar = first 32 bytes of the expanded
-   key, peer is an Ed25519 public key (y -> Montgomery u). Returns 1 on success. */
-int mc_dm_shared(const unsigned char expanded_priv[64], const unsigned char peer_pub[32],
+/* X25519 shared secret as MeshCore computes it: scalar is the first 32 bytes of the
+   expanded key, peer is an Ed25519 public key (y -> Montgomery u). Returns 1 on success. */
+int mc_dm_shared(const unsigned char scalar_in[32], const unsigned char peer_pub[32],
                  unsigned char out[32]);
 /* MeshCore direct payload: [2-byte HMAC-SHA256 prefix][AES-128-ECB, zero padded].
    mc_dm_seal returns the sealed length (2 + padded blocks) or -1; mc_dm_open returns the

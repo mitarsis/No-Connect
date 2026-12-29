@@ -17,11 +17,15 @@ typedef void (*ble_bridge_log_fn)(const char *line, void *ctx);
 int ble_bridge_supported(void);
 
 /* Start a bridge to target (device name or 12-hex address) on local port.
+   port 0 lets the OS pick a free port; ble_bridge_port() reports it once bound.
    log_fn receives one status line per event ("listening <port>", ...), or
    when log_fn is NULL the lines are queued for ble_bridge_read_line().
    Returns NULL on immediate failure. */
 ble_bridge_handle ble_bridge_start(const char *target_utf8, const char *pin_utf8,
                                    int port, ble_bridge_log_fn log_fn, void *log_ctx);
+
+/* Actual local TCP port after bind (0 while not listening yet or for a bad handle). */
+int ble_bridge_port(ble_bridge_handle h);
 
 /* Stop the bridge and release the handle. Waits up to wait_ms for the worker;
    if a WinRT call is still stuck, the worker keeps its own state and exits
