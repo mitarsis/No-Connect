@@ -13,7 +13,7 @@
  * Source is ASCII-only: every Russian label is written as \u escapes.
  */
 
-#define MC_APP_VERSION    "0.2.1-beta"
+#define MC_APP_VERSION    "0.2.2-beta"
 /* the commit this binary came from: build-gui-msvc.bat passes /DAPP_BUILD=... */
 #ifndef APP_BUILD
 #define APP_BUILD         "dev"
@@ -30621,6 +30621,13 @@ static void handle_packet(const unsigned char *p, int n)
         int k;
         log_msg("packet ERROR code=%d", code);
         if (code == 1) {                     /* ERR_CODE_UNSUPPORTED_CMD */
+            if (g_dev_fw == 0 && g_devq_tick && (DWORD)(GetTickCount() - g_devq_tick) < 5000u) {
+                /* a firmware older than the capability query: say so once, stop retrying */
+                g_devq_tick = 0;
+                g_devq_tries = 7;
+                log_msg("compat: DEVICE_QUERY not supported (ERR 1): using defaults for this firmware");
+                compat_set(COMPAT_NO_DEVINFO, 0, 0);
+            }
             if (g_vars_tick && (DWORD)(GetTickCount() - g_vars_tick) < 5000u)
                 vars_mark_unsupported("ERR 1");
             if ((g_key_wait && (DWORD)(GetTickCount() - g_key_wait) < 10000u) ||
@@ -32202,9 +32209,13 @@ static void handle_packet(const unsigned char *p, int n)
             if (!primary) {
                 /* a secondary's card is not the client's identity: keep the primary's
                    settings and channels untouched, only show what this node reports */
-                log_msg("device: node '%s' fw=%d hash_mode=%d repeat=%d",
+                log_msg("device: node '%s' fw=%d model='%s' ver='%s' hash_mode=%d repeat=%d",
                         (g_hub_src >= 0 && g_hub_name[g_hub_src][0]) ? g_hub_name[g_hub_src] : "?",
-                        fwv, (n >= 82) ? ((p[81] <= 2) ? (int)p[81] + 1 : 2) : -1, (n >= 81) ? p[80] : -1);
+                        fwv, model[0] ? model : "?", ver[0] ? ver : "?",
+                        (n >= 82) ? ((p[81] <= 2) ? (int)p[81] + 1 : 2) : -1, (n >= 81) ? p[80] : -1);
+                if (n < 82)
+                    log_msg("compat: node '%s' does not report repeat/path-hash fields (DEVICE_INFO %d bytes); defaults in use",
+                            (g_hub_src >= 0 && g_hub_name[g_hub_src][0]) ? g_hub_name[g_hub_src] : "?", n);
                 info_render();
                 break;
             }
@@ -32229,6 +32240,14 @@ static void handle_packet(const unsigned char *p, int n)
             if (n >= 82) g_path_hash_mode = (p[81] <= 2) ? (int)p[81] + 1 : 2;  /* wire 0..2 -> bytes 1..3 */
             log_msg("device: fw=%d max_contacts=%d max_channels=%d repeat=%d hash_mode=%d",
                     fwv, mc, mch, g_client_repeat, g_path_hash_mode);
+            log_msg("compat: capabilities: device_info=%d bytes, contacts<=%d, channels<=%d, "
+                    "repeat=%s, path_hash=%d bytes",
+                    n, mc, mch,
+                    (n >= 81) ? (p[80] ? "yes" : "no") : "unknown",
+                    (n >= 82) ? ((p[81] <= 2) ? (int)p[81] + 1 : 2) : 2);
+            if (n < 81)
+                log_msg("compat: firmware does not report the repeat/path-hash fields (DEVICE_INFO %d bytes); defaults in use",
+                        n);
             if (g_hwndSettings && IsWindow(g_hwndSettings)) {
                 settings_snap_t q;
                 settings_snap_init(&q);

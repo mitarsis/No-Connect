@@ -42,6 +42,8 @@
 #define HANDSHAKE_DEAD_MS  5000  /* give up on this connection after that */
 #define HANDSHAKE_BOOT_MS  9000  /* after a reset pulse: a board needs several seconds to boot */
 #define NODE_FRAME_GAP_MS  4     /* frames to any node closer than this get a short pause */
+#define NODE_CLIENT_GAP_MS 40    /* wrapped client frames to one node are paced at least this far apart */
+#define NODE_CLIENT_GAP_MAX 240  /* adaptive upper bound for a node that keeps dropping its link */
 #define RAW_Q_MAX          8     /* hub-sent CMD_SEND_RAW_PACKET replies pending per node */
 #define RAW_TX_MAX         8     /* client DMs / channel sends waiting for the raw node reply */
 #define HUB_CHANS          64    /* channel slots the hub caches from CHANNEL_INFO for raw sends */
@@ -200,6 +202,8 @@ typedef struct {
     DWORD   t_grace;        /* ignore serial input until then (after a reset pulse) */
     int     hs_ok;          /* the node answered APP_START */
     unsigned char hs_fails; /* connections that ended without SELF_INFO */
+    int     dump_pending;   /* its contact dump is in flight: wait for it before serving the union */
+    DWORD   dump_deadline;  /* give up on the dump after this (each record pushes it out) */
     outq_t  out;            /* frames waiting for this node's socket */
     DWORD   t_poll;         /* next SYNC_NEXT */
     unsigned char *rx;
@@ -222,6 +226,10 @@ typedef struct {
     int     raw_unsupported;           /* firmware refused 0x41 as unsupported on this link */
     unsigned char *hold;               /* client frames held while raw_n > 0: [0x3C][len][body]... */
     int     hold_len, hold_cap;
+    unsigned char *cq;                 /* paced wrapped client frames: [0x3C][len][body]... */
+    int     cq_len, cq_cap;
+    DWORD   cq_t;                      /* when the last paced client frame went out */
+    unsigned int client_gap;           /* ms between wrapped client frames; grows on link trouble */
     /* channel slots learned from this node's CHANNEL_INFO (0x12) frames, RAM only: the
        raw channel send builds GRP_TXT itself with the slot's PSK */
     unsigned char ch_ok[HUB_CHANS];
@@ -788,6 +796,7 @@ static contact_t g_contacts[MAX_CONTACTS];
 static int g_contacts_n = 0;
 static unsigned int g_contacts_last = 0;
 static int g_contacts_ready = 0;     /* at least one full dump was collected */
+static int g_contacts_served = 0;    /* the client already received a union answer this session */
 static DWORD g_contacts_built = 0;   /* when the last full dump ended */
 static int g_refresh_done = 0;       /* the primary's END of the current refresh */
 static DWORD g_refresh_t = 0;        /* when the current refresh was requested */
@@ -807,13 +816,34 @@ static unsigned int le32(const unsigned char *p)
            ((unsigned int)p[2] << 16) | ((unsigned int)p[3] << 24);
 }
 
-/* merge one contact record; the freshest advert wins, the key is the identity */
-static void contact_ingest(int node, const unsigned char *b, int n)
+/* A contact dump is still running on some live node: the union is not complete yet,
+   serving it now would leave the client with a partial contact list. Stale dumps are
+   dropped here so a silent node cannot block the client forever. */
+static int contacts_dumps_pending(void)
+{
+    int i, n = 0;
+    DWORD now = now_ms();
+    for (i = 0; i < g_nodes; i++) {
+        node_t *nd = &g_node[i];
+        if (!nd->dump_pending) continue;
+        if (nd->state != 2 || !nd->hs_ok ||
+            (nd->dump_deadline && (int)(now - nd->dump_deadline) >= 0)) {
+            nd->dump_pending = 0;
+            continue;
+        }
+        n++;
+    }
+    return n;
+}
+
+/* merge one contact record; the freshest advert wins, the key is the identity.
+   Returns 1 when the union changed (a new contact or a fresher record). */
+static int contact_ingest(int node, const unsigned char *b, int n)
 {
     unsigned int adv;
     int i;
     DWORD nw;
-    if (n < CONTACT_MIN || b[0] != 0x03) return;
+    if (n < CONTACT_MIN || b[0] != 0x03) return 0;
     /* A BLE dump of ~350 contacts takes ~25 s (measured live on Node_A), far longer
        than the 8 s TCP deadline. Every record is progress: push the fallback and
        refresh deadlines out while records keep arriving, or the hub gives up in the
@@ -821,6 +851,8 @@ static void contact_ingest(int node, const unsigned char *b, int n)
     nw = now_ms();
     if (g_ask_mask) g_refresh_deadline = nw + 5000;
     if (g_wait_parked) g_wait_deadline = nw + 5000;
+    if (node >= 0 && node < g_nodes && g_node[node].dump_pending)
+        g_node[node].dump_deadline = nw + 5000;
     /* the adv field ends at byte 135; a shorter record (an older firmware) still gets
        ingested, with adv 0 it just never wins over a fresher copy */
     adv = (n >= CONTACT_ADV_OFF + 4) ? le32(b + CONTACT_ADV_OFF) : 0;
@@ -828,20 +860,24 @@ static void contact_ingest(int node, const unsigned char *b, int n)
         if (memcmp(g_contacts[i].body + CONTACT_PUB_OFF, b + CONTACT_PUB_OFF, 32) != 0) continue;
         g_contacts[i].mask |= (unsigned short)(1u << node);
         if (adv >= g_contacts[i].adv && n <= CONTACT_MAX_BODY) {
+            int changed = (adv > g_contacts[i].adv || n != g_contacts[i].len ||
+                           memcmp(g_contacts[i].body, b, (size_t)n) != 0);
             memcpy(g_contacts[i].body, b, (size_t)n);
             g_contacts[i].len = n;
             g_contacts[i].adv = adv;
             if (adv > g_contacts_last) g_contacts_last = adv;
+            return changed;
         }
-        return;
+        return 0;
     }
-    if (g_contacts_n >= MAX_CONTACTS || n > CONTACT_MAX_BODY) return;
+    if (g_contacts_n >= MAX_CONTACTS || n > CONTACT_MAX_BODY) return 0;
     memcpy(g_contacts[g_contacts_n].body, b, (size_t)n);
     g_contacts[g_contacts_n].len = n;
     g_contacts[g_contacts_n].adv = adv;
     g_contacts[g_contacts_n].mask = (unsigned short)(1u << node);
     if (adv > g_contacts_last) g_contacts_last = adv;
     g_contacts_n++;
+    return 1;
 }
 
 /* answer a CMD_GET_CONTACTS from the merged table */
@@ -862,6 +898,7 @@ static void contacts_serve(unsigned int since)
     end[3] = (unsigned char)((g_contacts_last >> 16) & 0xFF);
     end[4] = (unsigned char)((g_contacts_last >> 24) & 0xFF);
     client_write_frame(end, 5);
+    g_contacts_served = 1;
     logf_("contacts: served %d of %d (since=%u, last=%u)", sent, g_contacts_n, since,
           g_contacts_last);
 }
@@ -884,6 +921,8 @@ static void request_dumps(void)
     }
     for (i = 0; i < g_nodes; i++) {
         if (!(g_ask_mask & (1u << i))) continue;
+        g_node[i].dump_pending = 1;
+        g_node[i].dump_deadline = now_ms() + 8000;
         send_frame(&g_node[i], &req, 1);
         asked++;
     }
@@ -1186,6 +1225,100 @@ static int node_send_client_frame(node_t *nd, const unsigned char *body, int len
     if (!nd) return 0;
     if (nd->raw_n > 0) return node_hold_client_frame(nd, body, len);
     return send_frame(nd, body, len) == 0;
+}
+
+/* Wrapped client frames (settings, channel queries, clock, device info) aimed at a
+   node through the hub are paced: a burst of 40 GET_CHANNEL frames at 4 ms wedged
+   Offband 1.7.1 into a 15 s silent link + reset loop (measured 29.12.2026). The queue
+   lives on the hub thread and sends one frame per NODE_CLIENT_GAP_MS, so node reads
+   keep running between frames and a slow firmware is not flooded. */
+static void node_cq_free(node_t *nd)
+{
+    free(nd->cq);
+    nd->cq = NULL;
+    nd->cq_len = 0;
+    nd->cq_cap = 0;
+}
+
+static void node_cq_clear(node_t *nd)
+{
+    nd->cq_len = 0;
+}
+
+static int node_cq_push(node_t *nd, const unsigned char *body, int len)
+{
+    int need, nc;
+    unsigned char *nb;
+    if (!nd || !body || len < 0 || len > RXBUF - 3) return 0;
+    need = 3 + len;
+    if (nd->cq_len + need > NODE_HOLD_MAX) {
+        logf_("hub: '%s' paced client backlog full, dropping 0x%02x", nd->name, body[0]);
+        return 0;
+    }
+    if (nd->cq_len + need > nd->cq_cap) {
+        nc = nd->cq_cap ? nd->cq_cap : 4096;
+        while (nc < nd->cq_len + need) {
+            if (nc >= NODE_HOLD_MAX / 2) { nc = NODE_HOLD_MAX; break; }
+            nc *= 2;
+        }
+        if (nc > NODE_HOLD_MAX) nc = NODE_HOLD_MAX;
+        nb = (unsigned char *)realloc(nd->cq, (size_t)nc);
+        if (!nb) return 0;
+        nd->cq = nb;
+        nd->cq_cap = nc;
+    }
+    nd->cq[nd->cq_len] = 0x3C;
+    nd->cq[nd->cq_len + 1] = (unsigned char)(len & 0xFF);
+    nd->cq[nd->cq_len + 2] = (unsigned char)((len >> 8) & 0xFF);
+    memcpy(nd->cq + nd->cq_len + 3, body, (size_t)len);
+    nd->cq_len += need;
+    return 1;
+}
+
+static DWORD node_client_gap(const node_t *nd)
+{
+    return (DWORD)(nd->client_gap ? nd->client_gap : NODE_CLIENT_GAP_MS);
+}
+
+/* A node that went silent or lost half a frame is a slow/weak firmware: double the
+   pause between wrapped client frames for the rest of this hub session. */
+static void node_pace_slow(node_t *nd)
+{
+    unsigned int g;
+    if (!nd) return;
+    g = nd->client_gap ? nd->client_gap : NODE_CLIENT_GAP_MS;
+    if (g >= NODE_CLIENT_GAP_MAX) return;
+    g *= 2;
+    if (g > NODE_CLIENT_GAP_MAX) g = NODE_CLIENT_GAP_MAX;
+    nd->client_gap = g;
+    logf_("node '%s': client frame gap raised to %u ms", nd->name, g);
+}
+
+static int node_queue_client_frame(node_t *nd, const unsigned char *body, int len)
+{
+    DWORD now;
+    if (!nd) return 0;
+    if (nd->raw_n > 0) return node_hold_client_frame(nd, body, len);
+    now = now_ms();
+    if (nd->cq_len == 0 && (!nd->cq_t || (DWORD)(now - nd->cq_t) >= node_client_gap(nd))) {
+        int ok = send_frame(nd, body, len) == 0;
+        if (ok) nd->cq_t = now_ms();
+        return ok;
+    }
+    return node_cq_push(nd, body, len);
+}
+
+static void node_cq_flush(node_t *nd, DWORD now)
+{
+    int len;
+    if (!nd || nd->state != 2 || nd->raw_n > 0 || nd->hold_len > 0 || nd->cq_len < 3) return;
+    if (nd->cq_t && (DWORD)(now - nd->cq_t) < node_client_gap(nd)) return;
+    if (nd->cq[0] != 0x3C) { node_cq_clear(nd); return; }
+    len = (int)nd->cq[1] | ((int)nd->cq[2] << 8);
+    if (len > RXBUF - 3 || nd->cq_len < 3 + len) { node_cq_clear(nd); return; }
+    if (send_frame(nd, nd->cq + 3, len) == 0) nd->cq_t = now_ms();
+    memmove(nd->cq, nd->cq + 3 + len, (size_t)(nd->cq_len - 3 - len));
+    nd->cq_len -= 3 + len;
 }
 
 /* ---------- raw command queue: early ACKs and raw DMs share one reply FIFO ---------- */
@@ -2012,6 +2145,8 @@ static void node_frame(int i, const unsigned char *b, int n)
         g_node[i].hs_fails = 0;
         if (first_hs) {
             unsigned char req = CMD_GET_CONTACTS;   /* full dump, only after the handshake */
+            g_node[i].dump_pending = 1;
+            g_node[i].dump_deadline = now_ms() + 8000;
             send_frame(&g_node[i], &req, 1);
         }
         if (n <= (int)sizeof(g_node[i].self)) {
@@ -2051,24 +2186,31 @@ static void node_frame(int i, const unsigned char *b, int n)
     }
     /* contacts are collected from every node and served to the client as one list */
     if (b[0] == 0x03) {
-        contact_ingest(i, b, n);
+        int changed = contact_ingest(i, b, n);
         if (i == g_primary && g_dump_to_client) client_write_frame(b, n);
         if (i != g_primary) {
-        int e;
-        for (e = 0; e < g_node[i].en; e++) {
-            if (g_node[i].ecode[e] == 0x03 && (long)(now_ms() - g_node[i].etime[e]) < 0) {
+            int e, hit = -1;
+            for (e = 0; e < g_node[i].en; e++) {
+                if (g_node[i].ecode[e] == 0x03 && (long)(now_ms() - g_node[i].etime[e]) < 0) {
+                    hit = e; break;
+                }
+            }
+            if (hit >= 0) {
                 int q;
-                for (q = e; q < g_node[i].en - 1; q++) {
+                for (q = hit; q < g_node[i].en - 1; q++) {
                     g_node[i].ecode[q] = g_node[i].ecode[q + 1];
                     g_node[i].etime[q] = g_node[i].etime[q + 1];
                 }
                 g_node[i].en--;
                 if (inject(i, b, n))
                     logf_("hub: contact record from '%s' forwarded to the client", g_node[i].name);
-                break;
+            } else if (changed && g_client != INVALID_SOCKET && g_contacts_served && !g_wait_parked) {
+                /* A late record from a secondary (a dump that outlived the client's answer,
+                   or a live advert) still reaches the client, so a partial union heals by itself. */
+                if (inject(i, b, n))
+                    logf_("hub: late contact record from '%s' forwarded to client", g_node[i].name);
             }
         }
-    }
         return;
     }
     if (b[0] == 0x02) {                     /* CONTACT_START */
@@ -2076,6 +2218,7 @@ static void node_frame(int i, const unsigned char *b, int n)
         return;
     }
     if (b[0] == 0x04) {                     /* CONTACT_END */
+        g_node[i].dump_pending = 0;
         if (g_ask_mask) g_dump_done_mask |= (unsigned short)(1u << i);
         if (i == g_primary) {
             g_contacts_ready = 1;
@@ -2405,6 +2548,9 @@ static void node_close(int i)
     g_node[i].raw_n = 0;
     g_node[i].raw_t = 0;
     node_hold_clear(&g_node[i]);
+    node_cq_clear(&g_node[i]);
+    g_node[i].dump_pending = 0;
+    g_node[i].dump_deadline = 0;
     g_node[i].hs_ok = 0;
     g_node[i].t_hb = 0;
     g_node[i].t_seen = 0;
@@ -2476,6 +2622,7 @@ static void com_reset_pulse(node_t *nd)
     EscapeCommFunction(nd->h, CLRRTS);
     nd->t_grace = now_ms() + 1300;
     logf_("node '%s' (%s): reset pulse after a failed handshake", nd->name, nd->host);
+    node_pace_slow(nd);
 }
 
 static void com_read(int i)
@@ -2733,6 +2880,7 @@ static void client_close(void)
         g_node[k].raw_n = 0;
         g_node[k].raw_t = 0;
         node_hold_clear(&g_node[k]);
+        node_cq_clear(&g_node[k]);
     }
     /* the region key came from that client's session; do not keep using it for the next one */
     if (g_scope_on) logf_("scope: cleared on client disconnect");
@@ -2799,7 +2947,7 @@ static void client_read(void)
                            raw_chan_intercept(idx, inner, ilen)) {
                     /* the hub builds the channel GRP_TXT itself and sends it via this node */
                 } else {
-                    node_send_client_frame(&g_node[idx], inner, ilen);
+                    node_queue_client_frame(&g_node[idx], inner, ilen);
                     /* a setting or a lookup aimed at a secondary: hold the answer for it, or
                        the client would never learn what the node actually kept */
                     if (ilen >= 1) {
@@ -2856,7 +3004,8 @@ static void client_read(void)
             DWORD tnow = now_ms();
             /* the union is a snapshot of the nodes' tables: serve it while it is fresh,
                otherwise ask every node again and hold the client for a few seconds */
-            if (g_contacts_ready && (DWORD)(tnow - g_contacts_built) < g_contacts_ttl) {
+            if (g_contacts_ready && (DWORD)(tnow - g_contacts_built) < g_contacts_ttl &&
+                !contacts_dumps_pending()) {
                 contacts_serve(since);
             } else if (g_wait_parked) {
                 logf_("contacts: request ignored, another one is already waiting");
@@ -2864,7 +3013,11 @@ static void client_read(void)
                 g_wait_parked = 1;
                 g_wait_since = since;
                 g_wait_deadline = tnow + 8000;
-                request_dumps();
+                if (!g_contacts_ready || (DWORD)(tnow - g_contacts_built) >= g_contacts_ttl)
+                    request_dumps();
+                else
+                    logf_("contacts: waiting for %d node dump(s) before serving the union",
+                          contacts_dumps_pending());
             }
         } else if (len >= 1 && body[0] == CMD_SEND_TXT_MSG &&
                    raw_send_intercept(-1, body, len)) {
@@ -3060,6 +3213,7 @@ static void reload_config(void)
         }
         outq_free(&g_node[i].out);
         node_hold_free(&g_node[i]);
+        node_cq_free(&g_node[i]);
     }
     g_nodes = 0;
     g_primary = 0;
@@ -3074,6 +3228,7 @@ static void reload_config(void)
     g_contacts_n = 0;
     g_contacts_last = 0;
     g_contacts_ready = 0;
+    g_contacts_served = 0;
     g_contacts_built = 0;
     g_refresh_done = 0;
     g_refresh_t = 0;
@@ -3241,7 +3396,11 @@ static int hub_common(HANDLE ready)
             if ((int)nd->s > maxfd) maxfd = (int)nd->s;
         }
         tv.tv_sec = 0;
-        tv.tv_usec = 100 * 1000;
+        {   int paced = 0;
+            for (i = 0; i < g_nodes; i++)
+                if (g_node[i].cq_len > 0) { paced = 1; break; }
+            tv.tv_usec = paced ? 5 * 1000 : 100 * 1000;
+        }
         n = select(maxfd + 1, &rf, &wf, NULL, &tv);
         if (n > 0) {
             if (g_listen != INVALID_SOCKET && g_client == INVALID_SOCKET &&
@@ -3283,6 +3442,9 @@ static int hub_common(HANDLE ready)
             node_t *nd = &g_node[i];
             if (nd->is_com && nd->state == 2) com_read(i);   /* no socket: poll the port */
         }
+        now = now_ms();
+        for (i = 0; i < g_nodes; i++)
+            if (g_node[i].state == 2) node_cq_flush(&g_node[i], now);
         for (i = 0; i < g_nodes; i++) {
             node_t *nd = &g_node[i];
             if (nd->is_ble) hub_ble_poll(i);                  /* BLE status lines */
@@ -3313,6 +3475,7 @@ static int hub_common(HANDLE ready)
                 /* a healthy node answers the 5 s heartbeat, so this is a zombie or a
                    wedged firmware: a COM node gets a reset pulse when the link reopens */
                 nd->hs_fails++;
+                node_pace_slow(nd);
                 node_close(i);
                 continue;
             }
@@ -3326,7 +3489,7 @@ static int hub_common(HANDLE ready)
         if (g_ident_on) echo_tick(now);
         if (g_ack_on || g_send_on || g_chanraw_on) raw_tick(now);
         if (g_wait_parked) {
-            if (g_refresh_done && g_contacts_ready && !g_ask_mask) {
+            if (g_refresh_done && g_contacts_ready && !g_ask_mask && !contacts_dumps_pending()) {
                 g_wait_parked = 0;
                 contacts_serve(g_wait_since);
             } else if ((int)(now - g_wait_deadline) >= 0) {
@@ -3362,6 +3525,7 @@ static int hub_common(HANDLE ready)
             if (nd->state == 2 && nd->rx_len > 0 &&
                 (DWORD)(now_ms() - nd->t_rx) > 5000) {
                 logf_("node '%s': half a frame for 5 s, reopening", nd->name);
+                node_pace_slow(nd);
                 node_close(i);
             }
         }
@@ -3376,6 +3540,8 @@ static int hub_common(HANDLE ready)
                 int k;
                 for (k = 0; k < g_contacts_n; k++)
                     g_contacts[k].mask |= (unsigned short)(g_saved_mask[k] & g_ask_mask);
+                for (k = 0; k < g_nodes; k++)
+                    if (g_ask_mask & (1u << k)) g_node[k].dump_pending = 0;
                 logf_("contacts: refresh incomplete, nothing removed");
                 g_ask_mask = 0;
             }
@@ -3439,6 +3605,7 @@ static int hub_common(HANDLE ready)
         }
         outq_free(&g_node[i].out);
         node_hold_free(&g_node[i]);
+        node_cq_free(&g_node[i]);
     }
     outq_free(&g_client_out);
     echo_clear_key("hub stop");
@@ -3484,6 +3651,7 @@ static void hub_reset_state(void)
         if (g_node[i].rx) { sec_zero(g_node[i].rx, RXBUF); free(g_node[i].rx); g_node[i].rx = NULL; }
         outq_free(&g_node[i].out);
         node_hold_free(&g_node[i]);
+        node_cq_free(&g_node[i]);
     }
     memset(g_node, 0, sizeof(g_node));
     g_nodes = 0;
@@ -3508,6 +3676,7 @@ static void hub_reset_state(void)
     g_contacts_n = 0;
     g_contacts_last = 0;
     g_contacts_ready = 0;
+    g_contacts_served = 0;
     g_contacts_built = 0;
     g_refresh_done = 0;
     g_refresh_t = 0;

@@ -29,6 +29,7 @@
 
 #include <atomic>
 #include <condition_variable>
+#include <cwchar>
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
@@ -238,10 +239,15 @@ static std::wstring utf8_to_w(const char *s)
 
 static uint64_t parse_address(const std::wstring &s)
 {
+    /* only a real 12-hex-digit address is an address: a device name such as
+       "Offband-MC-23B24C96" also contains hex letters and used to be misread as one */
     std::string hex;
-    for (wchar_t c : s)
-        if (iswxdigit(c)) hex.push_back((char)c);
-    if (hex.size() < 12) return 0;
+    for (wchar_t c : s) {
+        if (c == L':' || c == L'-' || c == L' ') continue;
+        if (!iswxdigit(c)) return 0;
+        hex.push_back((char)c);
+    }
+    if (hex.size() != 12) return 0;
     return strtoull(hex.c_str(), nullptr, 16);
 }
 
@@ -260,6 +266,18 @@ struct scan_state
     log_sink *sink = nullptr;
     std::vector<found_device> found;
 };
+
+/* Companion nodes from different firmware families advertise under their own
+   prefixes: MeshCore (official/CAIRN/MESHINFO), Offband-MC-..., ZephCore, ... */
+static bool companion_name(const std::wstring &name)
+{
+    static const wchar_t *prefixes[] = { L"MeshCore", L"Offband", L"ZephCore", L"CAIRN", L"MESHINFO" };
+    for (size_t i = 0; i < sizeof(prefixes) / sizeof(prefixes[0]); i++) {
+        size_t n = wcslen(prefixes[i]);
+        if (name.size() >= n && _wcsnicmp(name.c_str(), prefixes[i], n) == 0) return true;
+    }
+    return false;
+}
 
 static std::vector<found_device> scan(int seconds, log_sink *sink, bridge *b, bool all)
 {
@@ -282,7 +300,7 @@ static std::vector<found_device> scan(int seconds, log_sink *sink, bridge *b, bo
                                 (unsigned long long)args.BluetoothAddress(), rssi, sname.c_str());
                     }
                     if (name.empty()) return;
-                    if (!all && name.rfind(L"MeshCore", 0) != 0) return;
+                    if (!all && !companion_name(name)) return;
                     std::lock_guard<std::mutex> lock(st->m);
                     if (!st->sink) return;
                     for (auto &d : st->found)
@@ -720,7 +738,7 @@ static void bridge_run(bridge *b)
         auto devices = scan(9, &b->sink, b, false);
         if (b->stopping.load()) return;
         for (auto &d : devices)
-            if (d.name == b->target) { address = d.address; break; }
+            if (_wcsicmp(d.name.c_str(), b->target.c_str()) == 0) { address = d.address; break; }
     }
     if (address == 0) {
         log_line(&b->sink, "ble error: device '%s' not found; run --list", to_string(b->target).c_str());

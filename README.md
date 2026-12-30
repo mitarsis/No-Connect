@@ -18,7 +18,7 @@
 
 <p align="center">
   <img alt="Статус: бета" src="https://img.shields.io/badge/status-beta-yellow">
-  <img alt="Версия 0.2.1-beta" src="https://img.shields.io/badge/version-0.2.1--beta-blue">
+  <img alt="Версия 0.2.2-beta" src="https://img.shields.io/badge/version-0.2.2--beta-blue">
   <img alt="Windows 7 SP1 и новее" src="https://img.shields.io/badge/Windows-7%20SP1%2B-0078D6">
   <img alt="Лицензия MIT" src="https://img.shields.io/badge/license-MIT-green">
 </p>
@@ -95,7 +95,7 @@ companion-ноды. Репитером и комнатой клиент упра
 
 Готовые сборки — в **[Releases](https://github.com/mitarsis/No-Connect/releases/latest)**:
 
-- **`NoConnect-0.2.1-beta-win32.zip`** — клиент, пример настроек, README и `docs`;
+- **`NoConnect-0.2.2-beta-win32.zip`** — клиент, пример настроек, README и `docs`;
 - только клиент — `noconnect.exe`: Bluetooth LE поддерживается на Windows 10/11.
 
 Установка не нужна: распакуйте архив в любую папку и запустите `noconnect.exe` (данные и настройки
