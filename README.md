@@ -156,6 +156,7 @@ Bluetooth LE собран в клиенте (`ble/ble_bridge.cpp`). Проток
 ## Благодарности
 
 EVM: `0xf410F934d25D4Ee7b6c29Bc0281824cdeb08ee72`
+
 TON: `UQBu6FgoLX1BJzxHr5NLDInLFwFZeTH2RgT3PUCSs-eI1cyy`
 
 ## Лицензия
