@@ -18,7 +18,7 @@
 
 <p align="center">
   <img alt="Status: beta" src="https://img.shields.io/badge/status-beta-yellow">
-  <img alt="Version 0.2.3-beta" src="https://img.shields.io/badge/version-0.2.3--beta-blue">
+  <img alt="Version 0.2.4-beta" src="https://img.shields.io/badge/version-0.2.4--beta-blue">
   <img alt="Windows 7 SP1 and later" src="https://img.shields.io/badge/Windows-7%20SP1%2B-0078D6">
   <img alt="MIT License" src="https://img.shields.io/badge/license-MIT-green">
 </p>
@@ -100,7 +100,7 @@ computer ── USB/COM · TCP · BLE ── companion node ── radio ── 
 
 Ready-to-run builds are in **[Releases](https://github.com/mitarsis/No-Connect/releases/latest)**:
 
-- **`NoConnect-0.2.3-beta-win32.zip`** — the client, sample settings, README and `docs`;
+- **`NoConnect-0.2.4-beta-win32.zip`** — the client, sample settings, README and `docs`;
 - client only — `noconnect.exe`: Bluetooth LE is available on Windows 10/11.
 
 No installation: unpack into any folder and run `noconnect.exe` (settings and data stay beside it).

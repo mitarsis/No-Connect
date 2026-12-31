@@ -13,7 +13,7 @@
  * Source is ASCII-only: every Russian label is written as \u escapes.
  */
 
-#define MC_APP_VERSION    "0.2.3-beta"
+#define MC_APP_VERSION    "0.2.4-beta"
 /* the commit this binary came from: build-gui-msvc.bat passes /DAPP_BUILD=... */
 #ifndef APP_BUILD
 #define APP_BUILD         "dev"
@@ -45143,6 +45143,40 @@ static int map_cluster_center(double *out_lat, double *out_lon)
     return 1;
 }
 
+/* Keep the whole field inside the world latitudes: north-south the map stops at the
+   top/bottom edge smoothly (also while dragging), so no black void appears and nothing
+   snaps back on release. East-west the world repeats, so the horizontal pan is free.
+   Called from map_layout and from the drag move handler. */
+static int map_pan_clamp(const RECT *f)
+{
+    double wl1 = 0, wl2 = 0, wa1 = 0, wa2 = 0, half, y1, y2, sc, lat0;
+    int have = 0, hit = 0;
+    if (g_vm.ok) {
+        wl1 = g_vm.lon1 / 1e6; wl2 = g_vm.lon2 / 1e6;
+        wa1 = g_vm.lat2 / 1e6; wa2 = g_vm.lat1 / 1e6;
+        have = 1;
+    } else if (g_bm_world.box_ok) {
+        wl1 = g_bm_world.b1_lon; wl2 = g_bm_world.b2_lon;
+        wa1 = g_bm_world.b2_lat; wa2 = g_bm_world.b1_lat;
+        have = 1;
+    }
+    (void)wl1; (void)wl2;
+    sc = g_map_pxdeg;
+    lat0 = g_map_lat0;
+    if (!have || wa2 <= wa1 || sc <= 1e-9) return 0;
+    half = (double)(f->bottom - f->top) / 2.0;
+    y1 = (wa1 - lat0) * sc + half;
+    y2 = (wa2 - lat0) * sc - half;
+    if (y2 < y1) {
+        double ym = ((wa1 + wa2) / 2.0 - lat0) * sc;
+        if (g_map_pan_y != ym) { g_map_pan_y = ym; hit = 1; }
+    } else {
+        if (g_map_pan_y < y1) { g_map_pan_y = y1; hit = 1; }
+        if (g_map_pan_y > y2) { g_map_pan_y = y2; hit = 1; }
+    }
+    return hit;
+}
+
 /* every node with a position -> a point in the field; north is up */
 static int map_layout(const RECT *f)
 {
@@ -45284,7 +45318,13 @@ static int map_layout(const RECT *f)
         double cs = (coslat > 0.02) ? coslat : 0.02;
         double ext = g_vm.ok ? (g_vm.lon2 - g_vm.lon1) / 1e6
                              : (g_bm_world.b2_lon - g_bm_world.b1_lon);
+        double ext_lat = g_vm.ok ? (g_vm.lat1 - g_vm.lat2) / 1e6
+                                 : (g_bm_world.b2_lat - g_bm_world.b1_lat);
         g_map_min_sc = (ext > 1.0) ? (f->right - f->left) / (ext * cs) : 0.5;
+        if (ext_lat > 1.0) {
+            double sc_h = (f->bottom - f->top) / ext_lat;
+            if (sc_h > g_map_min_sc) g_map_min_sc = sc_h;
+        }
     } else {
         g_map_min_sc = 0.5;
     }
@@ -45295,33 +45335,10 @@ static int map_layout(const RECT *f)
     g_map_lat0 = lat0;
     g_map_lon0 = lon0;
     g_map_coslat = coslat;
-    /* the pan stops at the edge of the world: past the last coastline the field held nothing
-       but the grid, which reads as "the map died". A double click on empty space still brings
-       the whole mesh back. */
-    {   double wl1 = 0, wl2 = 0, wa1 = 0, wa2 = 0;
-        int have = 0, hit = 0;
-        static DWORD last_hit;
-        if (g_vm.ok) {
-            wl1 = g_vm.lon1 / 1e6; wl2 = g_vm.lon2 / 1e6;
-            wa1 = g_vm.lat2 / 1e6; wa2 = g_vm.lat1 / 1e6;
-            have = 1;
-        } else if (g_bm_world.box_ok) {
-            wl1 = g_bm_world.b1_lon; wl2 = g_bm_world.b2_lon;
-            wa1 = g_bm_world.b2_lat; wa2 = g_bm_world.b1_lat;
-            have = 1;
-        }
-        if (have && wl2 > wl1 && wa2 > wa1) {
-            /* East-west the world repeats (the painter draws the copy of every feature nearest
-               the view), so the horizontal pan is free and the map never ends at a seam.
-               North-south the centre stops at the poles: beyond them there is nothing, and a
-               clamp that also tried to keep the whole view inside the world would jump the
-               map south whenever the network sits high (Moscow at 55.7 did exactly that). */
-            /* a positive pan moves the field down, so the centre latitude is lat0 + pan/sc */
-            double y1 = (wa1 - lat0) * sc, y2 = (wa2 - lat0) * sc;
-            if (g_map_pan_y < y1) { g_map_pan_y = y1; hit = 1; }
-            if (g_map_pan_y > y2) { g_map_pan_y = y2; hit = 1; }
-        }
-        if (hit && GetTickCount() - last_hit > 5000) {
+    /* the pan stops smoothly at the north/south edge of the world: the whole field stays
+       covered, so dragging never opens a black void and never snaps back on release */
+    {   static DWORD last_hit;
+        if (map_pan_clamp(f) && GetTickCount() - last_hit > 5000) {
             last_hit = GetTickCount();
             log_msg("map: pan stops at the north or south edge (double click empty space to fit)");
         }
@@ -45835,7 +45852,8 @@ static void vmap_draw(HDC dc, const RECT *f, int mode)
     const int nstyle = (int)(sizeof(style) / sizeof(style[0]));
     vband_t *bd;
     double pad = 0.02;
-    int vx1, vy1, vx2, vy2, phase, i, k, s_idx, bi;
+    long long vx1, vy1, vx2, vy2, cvx1, cvx2, vshift;
+    int cull_x, phase, i, k, s_idx, bi;
     int do_fills, do_lines, do_roads;
     HGDIOBJ ob, op;
     if (!g_vm.ok) return;
@@ -45848,10 +45866,18 @@ static void vmap_draw(HDC dc, const RECT *f, int mode)
     do_fills = (mode == 0 || mode == 3 || mode == 4);
     do_lines = (mode == 0 || mode == 3 || mode == 5);
     do_roads = (mode == 1 || mode == 3 || mode == 5);
-    vx1 = (int)((g_map_lon0 + (f->left + 1 - g_map_cx) / (g_map_coslat * g_map_pxdeg) - pad) * 1e6);
-    vx2 = (int)((g_map_lon0 + (f->right - 1 - g_map_cx) / (g_map_coslat * g_map_pxdeg) + pad) * 1e6);
-    vy1 = (int)((g_map_lat0 + (g_map_cy - (f->bottom - 1)) / g_map_pxdeg - pad) * 1e6);
-    vy2 = (int)((g_map_lat0 + (g_map_cy - (f->top + 1)) / g_map_pxdeg + pad) * 1e6);
+    vx1 = (long long)((g_map_lon0 + (f->left + 1 - g_map_cx) / (g_map_coslat * g_map_pxdeg) - pad) * 1e6);
+    vx2 = (long long)((g_map_lon0 + (f->right - 1 - g_map_cx) / (g_map_coslat * g_map_pxdeg) + pad) * 1e6);
+    vy1 = (long long)((g_map_lat0 + (g_map_cy - (f->bottom - 1)) / g_map_pxdeg - pad) * 1e6);
+    vy2 = (long long)((g_map_lat0 + (g_map_cy - (f->top + 1)) / g_map_pxdeg + pad) * 1e6);
+    /* The world repeats every 360 degrees, so after panning east/west many times the
+       view longitudes can be thousands of degrees away from the stored -180..180 data.
+       Fold the view bounds back next to the data for the cull below. */
+    vshift = (long long)floor((((double)vx1 + (double)vx2) * 0.5 + 180000000.0) / 360000000.0)
+             * 360000000LL;
+    cvx1 = vx1 - vshift;
+    cvx2 = vx2 - vshift;
+    cull_x = (cvx2 - cvx1 < 360000000LL) ? 1 : 0;
     ob = SelectObject(dc, GetStockObject(NULL_BRUSH));
     op = SelectObject(dc, GetStockObject(NULL_PEN));
     for (phase = 0; phase < 2; phase++) {          /* 0 = fills, 1 = lines */
@@ -45887,11 +45913,25 @@ static void vmap_draw(HDC dc, const RECT *f, int mode)
                 int sh;
                 double fx1, fx2, xoff;
                 if (ft->cls != cls || ft->n < 2) continue;
+                if ((long long)ft->y2 < vy1 || (long long)ft->y1 > vy2) continue;
+                /* Cheap cull before the wrap math: the stored features live in -180..180,
+                   the folded view sits next to them, so only the view itself and its +/-360
+                   copies can touch the data. The old order ran the double floor() of
+                   vmap_shift6 for every feature of the band on every call, which was most
+                   of the drag-strip and base rebuild cost. */
+                if (cull_x) {
+                    long long a1 = ft->x1, a2 = ft->x2;
+                    if (!((a2 >= cvx1 && a1 <= cvx2) ||
+                          (a2 >= cvx1 + 360000000LL && a1 <= cvx2 + 360000000LL) ||
+                          (a2 >= cvx1 - 360000000LL && a1 <= cvx2 - 360000000LL)))
+                        continue;
+                }
                 sh = vmap_shift6((ft->x1 + ft->x2) / 2);
                 xoff = sh * 360.0 * g_map_coslat * g_map_pxdeg;
                 fx1 = ft->x1 + sh * 360000000.0;
                 fx2 = ft->x2 + sh * 360000000.0;
-                if (fx2 < vx1 || fx1 > vx2 || ft->y2 < vy1 || ft->y1 > vy2) continue;
+                if (fx2 < (double)vx1 || fx1 > (double)vx2 || (long long)ft->y2 < vy1 ||
+                    (long long)ft->y1 > vy2) continue;
                 if (ft->n > pts_n) {
                     POINT *grown = (POINT *)realloc(pts, (size_t)ft->n * sizeof(POINT));
                     if (!grown) continue;
@@ -45965,47 +46005,46 @@ static void fxaa_sample(const unsigned char *p, int w, int h, float fx, float fy
 static unsigned char *g_fxaa_tmp;
 static size_t g_fxaa_cap;
 
-static void vmap_fxaa(void *bits, int w, int h)
-{
-    const unsigned char *src = (const unsigned char *)bits;
+typedef struct {
+    const unsigned char *src;
     unsigned char *dst;
-    size_t need;
+    int w, h, y0, y1;
+} fxaa_job_t;
+
+static void fxaa_rows(const unsigned char *src, unsigned char *dst, int w, int h,
+                      int y0, int y1)
+{
     int x, y;
-    if (!src || w < 3 || h < 3) return;
-    need = (size_t)w * (size_t)h * 4u;
-    if (g_fxaa_cap < need) {
-        unsigned char *grown = (unsigned char *)realloc(g_fxaa_tmp, need);
-        if (!grown) return;
-        g_fxaa_tmp = grown;
-        g_fxaa_cap = need;
-    }
-    dst = g_fxaa_tmp;
-    /* copy the border rows/columns verbatim; the interior is filtered below */
-    memcpy(dst, src, (size_t)w * 4u);
-    memcpy(dst + (size_t)(h - 1) * (size_t)w * 4u, src + (size_t)(h - 1) * (size_t)w * 4u,
-           (size_t)w * 4u);
-    for (y = 1; y < h - 1; y++) {
-        dst[(size_t)y * (size_t)w * 4u] = src[(size_t)y * (size_t)w * 4u];
-        dst[(size_t)y * (size_t)w * 4u + 1] = src[(size_t)y * (size_t)w * 4u + 1];
-        dst[(size_t)y * (size_t)w * 4u + 2] = src[(size_t)y * (size_t)w * 4u + 2];
-        dst[(size_t)y * (size_t)w * 4u + 3] = src[(size_t)y * (size_t)w * 4u + 3];
-        dst[((size_t)y * (size_t)w + (size_t)(w - 1)) * 4u] = src[((size_t)y * (size_t)w + (size_t)(w - 1)) * 4u];
-        dst[((size_t)y * (size_t)w + (size_t)(w - 1)) * 4u + 1] = src[((size_t)y * (size_t)w + (size_t)(w - 1)) * 4u + 1];
-        dst[((size_t)y * (size_t)w + (size_t)(w - 1)) * 4u + 2] = src[((size_t)y * (size_t)w + (size_t)(w - 1)) * 4u + 2];
-        dst[((size_t)y * (size_t)w + (size_t)(w - 1)) * 4u + 3] = src[((size_t)y * (size_t)w + (size_t)(w - 1)) * 4u + 3];
-    }
-    for (y = 1; y < h - 1; y++) {
+    for (y = y0; y < y1; y++) {
+        const unsigned char *row = src + (size_t)y * (size_t)w * 4u;
         for (x = 1; x < w - 1; x++) {
             size_t i = ((size_t)y * (size_t)w + (size_t)x) * 4u;
-            const unsigned char *p = src + i;
-            const unsigned char *nw = src + i - (size_t)w * 4u - 4u;
-            const unsigned char *ne = src + i - (size_t)w * 4u + 4u;
-            const unsigned char *sw = src + i + (size_t)w * 4u - 4u;
-            const unsigned char *se = src + i + (size_t)w * 4u + 4u;
+            const unsigned char *p = row + (size_t)x * 4u;
+            const unsigned char *nw = p - (size_t)w * 4u - 4u;
+            const unsigned char *ne = p - (size_t)w * 4u + 4u;
+            const unsigned char *sw = p + (size_t)w * 4u - 4u;
+            const unsigned char *se = p + (size_t)w * 4u + 4u;
+            int iM, iNW, iNE, iSW, iSE, iMin, iMax;
             float lumM, lumNW, lumNE, lumSW, lumSE, lumMin, lumMax;
             float dirx, diry, dirReduce, rcp, span;
             float a0[3], a1[3], s0[3], s1[3], rgbA[3], rgbB[3], lumB;
             int k;
+            iM  = 77 * (int)p[2]  + 150 * (int)p[1]  + 29 * (int)p[0];
+            iNW = 77 * (int)nw[2] + 150 * (int)nw[1] + 29 * (int)nw[0];
+            iNE = 77 * (int)ne[2] + 150 * (int)ne[1] + 29 * (int)ne[0];
+            iSW = 77 * (int)sw[2] + 150 * (int)sw[1] + 29 * (int)sw[0];
+            iSE = 77 * (int)se[2] + 150 * (int)se[1] + 29 * (int)se[0];
+            iMin = iM;
+            if (iNW < iMin) iMin = iNW;
+            if (iNE < iMin) iMin = iNE;
+            if (iSW < iMin) iMin = iSW;
+            if (iSE < iMin) iMin = iSE;
+            iMax = iM;
+            if (iNW > iMax) iMax = iNW;
+            if (iNE > iMax) iMax = iNE;
+            if (iSW > iMax) iMax = iSW;
+            if (iSE > iMax) iMax = iSE;
+            if (iMax - iMin < 784) continue;      /* flat: dst already has the pixel */
             lumM  = (0.299f * (float)p[2]  + 0.587f * (float)p[1]  + 0.114f * (float)p[0])  * (1.0f / 255.0f);
             lumNW = (0.299f * (float)nw[2] + 0.587f * (float)nw[1] + 0.114f * (float)nw[0]) * (1.0f / 255.0f);
             lumNE = (0.299f * (float)ne[2] + 0.587f * (float)ne[1] + 0.114f * (float)ne[0]) * (1.0f / 255.0f);
@@ -46021,13 +46060,6 @@ static void vmap_fxaa(void *bits, int w, int h)
             if (lumNE > lumMax) lumMax = lumNE;
             if (lumSW > lumMax) lumMax = lumSW;
             if (lumSE > lumMax) lumMax = lumSE;
-            if (lumMax - lumMin < 0.012f) {
-                dst[i] = p[0];
-                dst[i + 1] = p[1];
-                dst[i + 2] = p[2];
-                dst[i + 3] = 255;
-                continue;
-            }
             dirx = -((lumNW + lumNE) - (lumSW + lumSE));
             diry =  ((lumNW + lumSW) - (lumNE + lumSE));
             dirReduce = (lumNW + lumNE + lumSW + lumSE) * 0.0625f;
@@ -46062,6 +46094,67 @@ static void vmap_fxaa(void *bits, int w, int h)
                 dst[i + 3] = 255;
             }
         }
+    }
+}
+
+static DWORD WINAPI fxaa_worker(LPVOID arg)
+{
+    fxaa_job_t *j = (fxaa_job_t *)arg;
+    fxaa_rows(j->src, j->dst, j->w, j->h, j->y0, j->y1);
+    return 0;
+}
+
+static void vmap_fxaa(void *bits, int w, int h)
+{
+    const unsigned char *src = (const unsigned char *)bits;
+    unsigned char *dst;
+    size_t need;
+    SYSTEM_INFO si;
+    int cores = 1, nt, t;
+    if (!src || w < 3 || h < 3) return;
+    need = (size_t)w * (size_t)h * 4u;
+    if (g_fxaa_cap < need) {
+        unsigned char *grown = (unsigned char *)realloc(g_fxaa_tmp, need);
+        if (!grown) return;
+        g_fxaa_tmp = grown;
+        g_fxaa_cap = need;
+    }
+    dst = g_fxaa_tmp;
+    /* Start from a verbatim copy: flat pixels are then skipped without touching dst. */
+    memcpy(dst, src, need);
+    GetSystemInfo(&si);
+    cores = (int)si.dwNumberOfProcessors;
+    if (cores > 4) cores = 4;
+    if (h < 96 || cores < 2) {
+        fxaa_rows(src, dst, w, h, 1, h - 1);
+    } else {
+        /* The filter is pure memory work and was ~60 ms as one thread on a big map;
+           split the rows over up to four workers so it fits into the frame again. */
+        fxaa_job_t jobs[4];
+        HANDLE hs[4];
+        int nh = 0;
+        nt = cores;
+        if (nt > h - 2) nt = h - 2;
+        for (t = 0; t < nt; t++) {
+            jobs[t].src = src;
+            jobs[t].dst = dst;
+            jobs[t].w = w;
+            jobs[t].h = h;
+            jobs[t].y0 = 1 + (h - 2) * t / nt;
+            jobs[t].y1 = 1 + (h - 2) * (t + 1) / nt;
+            hs[t] = NULL;
+        }
+        for (t = 1; t < nt; t++) {
+            hs[t] = CreateThread(NULL, 0, fxaa_worker, &jobs[t], 0, NULL);
+            if (hs[t]) nh = t;
+            else fxaa_rows(src, dst, w, h, jobs[t].y0, jobs[t].y1);
+        }
+        fxaa_rows(src, dst, w, h, jobs[0].y0, jobs[0].y1);
+        for (t = 1; t < nt; t++)
+            if (hs[t]) WaitForSingleObject(hs[t], INFINITE);
+        for (t = 1; t < nt; t++)
+            if (hs[t]) CloseHandle(hs[t]);
+        (void)nh;
     }
     memcpy(bits, dst, need);
 }
@@ -46443,7 +46536,9 @@ static int     g_map_frame_pan_x, g_map_frame_pan_y;
 static HDC     g_map_pan_dc;
 static HBITMAP g_map_pan_bm;
 static int     g_map_pan_w, g_map_pan_h, g_map_pan_ok;
-#define MAP_DRAG_MARGIN 160
+static int     g_map_pan_need;         /* snapshot the clean frame on the next full paint */
+static int     g_map_drag_live;        /* fast CPU: paint the exposed strip with real map */
+#define MAP_DRAG_MARGIN 320
 static int     g_map_aa_skip;         /* edge filter measured too slow on this CPU */
 /* The slow, view-dependent layer: field gradient + vector/bitmap basemap. Rebuilt only when
    the view, theme or size changes, then copied into the frame each tick. */
@@ -46464,6 +46559,62 @@ static HBITMAP g_map_road_bm;
 static void   *g_map_road_bits;
 static int     g_map_road_w, g_map_road_h, g_map_road_ok;
 static int     g_map_road_aa, g_map_road_hh;
+/* Adaptive animation: the sweep and the pulses used to tick at a fixed 60 ms (16 fps). That
+   kept an Atom-class netbook alive, but on a fast CPU it reads as a slideshow. The steady
+   frame cost is measured (frames that rebuild the cached base are skipped) and timer 2 follows
+   it: 33 ms (~30 fps) on a normal CPU, the old 60 ms when the CPU is slow. */
+static double  g_map_frame_ms;         /* smoothed full-frame draw cost, ms */
+static int     g_map_anim_ms = 33;     /* current timer 2 interval, ms */
+static int     g_map_aa_mode;          /* 0 unknown, 1 inline, 2 deferred, 3 disabled */
+static int map_fxaa_calibrate(int full_w, int full_h);
+static int     g_map_aa_timer;         /* timer 4 is armed; do not re-arm it every frame */
+static int     g_map_base_rebuilt;     /* last map_draw rebuilt the cached base layer */
+static LARGE_INTEGER g_map_qpf;
+static double map_now_ms(void)
+{
+    LARGE_INTEGER t;
+    if (!g_map_qpf.QuadPart) QueryPerformanceFrequency(&g_map_qpf);
+    QueryPerformanceCounter(&t);
+    if (!g_map_qpf.QuadPart) return (double)GetTickCount();
+    return (double)t.QuadPart * 1000.0 / (double)g_map_qpf.QuadPart;
+}
+
+/* Is a full-frame edge filter cheap enough on this CPU to run inside the frame that
+   rebuilds the map? That removes the second, smoothed frame 140 ms later (the old
+   netbook loved the delay, a modern CPU only shows a visible pop). Measure the real
+   filter on a small synthetic tile once per session and scale to the real field. */
+static int map_fxaa_calibrate(int full_w, int full_h)
+{
+    enum { CW = 384, CH = 256 };
+    static unsigned char *buf;
+    double t0, t1, est;
+    int x, y;
+    if (!buf) {
+        buf = (unsigned char *)malloc((size_t)CW * CH * 4u);
+        if (!buf) return 2;
+        for (y = 0; y < CH; y++) {
+            for (x = 0; x < CW; x++) {
+                unsigned char *q = buf + ((size_t)y * CW + (size_t)x) * 4u;
+                int v = (x * 2 + y) & 63;
+                int edge = ((x + y) % 9 == 0) || ((x - y + 900) % 11 == 0);
+                q[0] = (unsigned char)(edge ? 180 : 20 + v);
+                q[1] = (unsigned char)(edge ? 220 : 30 + v);
+                q[2] = (unsigned char)(edge ? 90 : 10 + v);
+                q[3] = 255;
+            }
+        }
+    }
+    vmap_fxaa(buf, CW, CH);            /* warm-up: pages, first thread wake */
+    t0 = map_now_ms();
+    vmap_fxaa(buf, CW, CH);
+    t1 = map_now_ms();
+    est = (t1 - t0) * ((double)full_w * (double)full_h / ((double)CW * (double)CH));
+    log_msg("map: edge filter calibration %.2f ms, full frame est %.1f ms",
+            t1 - t0, est);
+    if (est <= 120.0) return 1;            /* filter inline in every frame */
+    if (est > 240.0) return 3;             /* slow CPU (old netbook): skip it entirely */
+    return 2;                              /* borderline: try once after the view rests */
+}
 
 static void map_redraw(void)
 {
@@ -46873,6 +47024,7 @@ static void map_draw(HDC dc, const RECT *prc)
     h = rc.bottom;
     if (w < 120 || h < 120) return;
     map_theme_sync();
+    g_map_base_rebuilt = 0;
     SetRect(&g_map_hover_rc, 0, 0, 0, 0);
     f = rc;
     f.bottom -= 26;
@@ -46914,6 +47066,11 @@ static void map_draw(HDC dc, const RECT *prc)
             map_graticule(g_map_base_dc, &f);
             if (g_vm.ok) vmap_draw(g_map_base_dc, &f, 5);         /* coast, lakes, rivers, roads, rail */
             basemap_draw(g_map_base_dc, &f, &g_bm_region);
+            if (g_map_aa_mode == 0) {
+                g_map_aa_mode = map_fxaa_calibrate(w, (int)(f.bottom - f.top));
+                g_map_drag_live = (g_map_aa_mode == 1) ? 1 : 0;
+            }
+            g_map_aa_skip = (g_map_aa_mode == 3) ? 1 : 0;
             g_map_base_aa = g_map_aa_skip ? 1 : 0;
             g_map_road_ok = 0;
             g_map_road_aa = g_map_aa_skip ? 1 : 0;
@@ -46940,6 +47097,10 @@ static void map_draw(HDC dc, const RECT *prc)
                     g_map_road_hh = (int)f.bottom;
                 }
             }
+            /* Once the filter has proved cheap on this CPU, apply it right here: the map
+               then appears filtered at once instead of sharp, then popping smooth 140 ms
+               later. Slow CPUs keep the deferred timer 4 path (or drop the filter). */
+            g_map_base_rebuilt = 1;
             /* The edge filter is deferred: panning and zooming rebuild the cache many
                times a second, and filtering every intermediate frame made the map feel
                slow. Timer 4 fires once the view has rested for 140 ms, filters the
@@ -46958,6 +47119,34 @@ static void map_draw(HDC dc, const RECT *prc)
             g_map_base_bw_ok = g_bm_world.ok ? 1 : 0;
             g_map_base_br_ok = g_bm_region.ok ? 1 : 0;
         }
+        /* Inline edge filter: fast CPUs filter right here. While dragging the real map
+           is redrawn each move, and the filter waits for the drop: 18-30 ms per mouse
+           move would make the pan lag behind the cursor. */
+        if (g_map_aa_mode == 1 && !g_map_drag && g_map_base_bits &&
+            (!g_map_base_aa || (g_map_road_ok && !g_map_road_aa))) {
+            double ft0, fdt;
+            GdiFlush();
+            ft0 = map_now_ms();
+            if (!g_map_base_aa) {
+                vmap_fxaa(g_map_base_bits, g_map_base_w, g_map_base_fh);
+                g_map_base_aa = 1;
+            }
+            if (g_map_road_ok && !g_map_road_aa && g_map_road_bits) {
+                vmap_fxaa(g_map_road_bits, g_map_road_w, g_map_road_hh);
+                g_map_road_aa = 1;
+            }
+            fdt = map_now_ms() - ft0;
+            if (fdt > 120.0) {
+                g_map_aa_mode = 3;
+                g_map_aa_skip = 1;
+                g_map_drag_live = 0;
+                log_msg("map: edge filter took %.1f ms, disabled on this CPU", fdt);
+            } else if (fdt > 60.0) {
+                g_map_aa_mode = 2;
+                g_map_drag_live = 0;
+                log_msg("map: edge filter took %.1f ms, deferred from now on", fdt);
+            }
+        }
         BitBlt(dc, 0, 0, w, f.bottom, g_map_base_dc, 0, 0, SRCCOPY);
         SelectObject(g_map_base_dc, obm);
     } else {
@@ -46971,9 +47160,16 @@ static void map_draw(HDC dc, const RECT *prc)
     }
     /* schedule the one-shot edge filter once the view rests; not during a drag and not on a
        CPU where the filter already proved slower than the frame it smooths */
-    if (g_map_win && IsWindow(g_map_win) && !g_map_aa_skip && !g_map_drag &&
-        (!g_map_base_aa || (g_map_road_ok && !g_map_road_aa)))
-        SetTimer(g_map_win, 4, 140, NULL);
+    if (g_map_aa_mode == 2 && g_map_win && IsWindow(g_map_win) && !g_map_aa_skip && !g_map_drag &&
+        (!g_map_base_aa || (g_map_road_ok && !g_map_road_aa))) {
+        /* Arm it once per pending filter: re-arming on every animation frame kept
+           pushing the one-shot 140 ms out, so with the sweep on the edge filter
+           never ran until the map went quiet. */
+        if (!g_map_aa_timer) {
+            SetTimer(g_map_win, 4, 140, NULL);
+            g_map_aa_timer = 1;
+        }
+    }
     /* The sweep does not draw light over the map - it *wipes* the map away inside its
        sector: the ground, the rivers and the city names go, the plain field and the
        honeycomb stay, and the markers are drawn later on top. That is why it lives here,
@@ -47391,15 +47587,43 @@ static void map_draw(HDC dc, const RECT *prc)
             }
         }
     }
+    /* The drag snapshot is the clean frame without the fixed HUD: the preview blits it
+       shifted and then draws the HUD once. Copied only when a drag asks for it, so the
+       animation frames no longer pay a full-window BitBlt each tick. */
     if (dc == g_map_bdc && g_map_pan_dc && g_map_pan_bm) {
-        HGDIOBJ pb = SelectObject(g_map_pan_dc, g_map_pan_bm);
-        BitBlt(g_map_pan_dc, 0, 0, w, h, dc, 0, 0, SRCCOPY);
-        SelectObject(g_map_pan_dc, pb);
-        g_map_pan_ok = 1;
+        if (g_map_pan_need) {
+            HGDIOBJ pb = SelectObject(g_map_pan_dc, g_map_pan_bm);
+            BitBlt(g_map_pan_dc, 0, 0, w, h, dc, 0, 0, SRCCOPY);
+            SelectObject(g_map_pan_dc, pb);
+            g_map_pan_ok = 1;
+            g_map_pan_need = 0;
+        }
     } else {
         g_map_pan_ok = 0;
     }
     map_draw_hud(dc, &rc, n);
+}
+
+/* The preview shifts the snapshotted clean frame. On a fast CPU the freshly exposed strip
+   of the field is painted with the real map layer (ground, vector features, grid, roads)
+   instead of the bare gradient: the drag then looks like the map itself is moving rather
+   than a black band growing at the edge. Markers and labels in that strip come back on the
+   next full frame (same as before, only the band is now map, not black). */
+static void map_draw_pan_strip(HDC dc, const RECT *f, const RECT *sr)
+{
+    int saved;
+    if (sr->right <= sr->left || sr->bottom <= sr->top) return;
+    saved = SaveDC(dc);
+    if (!saved) return;
+    IntersectClipRect(dc, sr->left, sr->top, sr->right, sr->bottom);
+    fill_vgrad_clip(dc, f, sr, g_mt->field_top, g_mt->field_bot);
+    if (g_vm.ok) vmap_draw(dc, sr, 4);
+    else basemap_draw(dc, sr, &g_bm_world);
+    map_draw_honeycomb(dc, sr);
+    map_graticule(dc, sr);
+    if (g_vm.ok) vmap_draw(dc, sr, 5);
+    basemap_draw(dc, sr, &g_bm_region);
+    RestoreDC(dc, saved);
 }
 
 static void map_paint(HWND hwnd, HDC dc, const RECT *upd)
@@ -47452,6 +47676,34 @@ static void map_paint(HWND hwnd, HDC dc, const RECT *upd)
                            g_map_pan_dc, dst.left - dx, dst.top - dy, SRCCOPY);
                     SelectObject(g_map_pan_dc, pb);
                 }
+                if (g_map_drag_live) {
+                    int ocx = g_map_cx, ocy = g_map_cy;
+                    RECT mid = f;
+                    g_map_cx += dx;
+                    g_map_cy += dy;
+                    if (dx > 0) {
+                        RECT s = f;
+                        s.right = f.left + dx;
+                        map_draw_pan_strip(g_map_bdc, &f, &s);
+                        mid.left = s.right;
+                    } else if (dx < 0) {
+                        RECT s = f;
+                        s.left = f.right + dx;
+                        map_draw_pan_strip(g_map_bdc, &f, &s);
+                        mid.right = s.left;
+                    }
+                    if (dy > 0) {
+                        RECT s = mid;
+                        s.bottom = mid.top + dy;
+                        map_draw_pan_strip(g_map_bdc, &f, &s);
+                    } else if (dy < 0) {
+                        RECT s = mid;
+                        s.top = mid.bottom + dy;
+                        map_draw_pan_strip(g_map_bdc, &f, &s);
+                    }
+                    g_map_cx = ocx;
+                    g_map_cy = ocy;
+                }
                 map_draw_hud(g_map_bdc, &rc, g_map_n);
                 BitBlt(dc, 0, 0, rc.right, rc.bottom, g_map_bdc, 0, 0, SRCCOPY);
                 SelectObject(g_map_bdc, ob);
@@ -47466,7 +47718,19 @@ static void map_paint(HWND hwnd, HDC dc, const RECT *upd)
             map_theme_sync();
             map_draw_strip(g_map_bdc, &rc);
         } else {
+            double t0 = map_now_ms(), t1, dt;
+            /* the fallback preview snapshots again after every full rebuild during the
+               drag, or the next preview would shift the drag-start frame and jump */
+            if (g_map_drag) g_map_pan_need = 1;
             map_draw(g_map_bdc, &rc);
+            t1 = map_now_ms();
+            dt = t1 - t0;
+            if (dt < 0.0) dt = 0.0;
+            if (!g_map_base_rebuilt) {
+                if (g_map_frame_ms <= 0.0) g_map_frame_ms = dt;
+                else if (dt < g_map_frame_ms) g_map_frame_ms = (g_map_frame_ms + dt * 3.0) / 4.0;
+                else g_map_frame_ms = (g_map_frame_ms * 7.0 + dt) / 8.0;
+            }
             g_map_frame_ok = 1;
             g_map_frame_sig = map_signature();
             g_map_frame_pan_x = (int)g_map_pan_x;
@@ -47656,10 +47920,11 @@ static LRESULT CALLBACK MapProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     case WM_TIMER:
         if (wp == 4) {                    /* view rested: edge-filter the cached DIBs once */
             int changed = 0;
-            DWORD t0, dt;
+            double t0, dt;
             KillTimer(hwnd, 4);
+            g_map_aa_timer = 0;
             if (g_map_aa_skip || g_map_drag) return 0;
-            t0 = GetTickCount();
+            t0 = map_now_ms();
             if (g_map_base_ok && !g_map_base_aa && g_map_base_bits) {
                 vmap_fxaa(g_map_base_bits, g_map_base_w, g_map_base_fh);
                 g_map_base_aa = 1;
@@ -47670,14 +47935,21 @@ static LRESULT CALLBACK MapProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                 g_map_road_aa = 1;
                 changed = 1;
             }
-            dt = GetTickCount() - t0;
-            if (dt > 120) {
+            dt = map_now_ms() - t0;
+            if (dt > 120.0) {
                 /* an Atom-class CPU needs hundreds of ms for the full-frame filter: the
                    stutter after every pan is worse than the slightly softer edges, so
                    this session keeps the plain cached layers */
                 g_map_aa_skip = 1;
-                log_msg("map: edge filter took %lu ms, disabled on this slow CPU",
-                        (unsigned long)dt);
+                g_map_aa_mode = 3;
+                g_map_drag_live = 0;
+                log_msg("map: edge filter took %.1f ms, disabled on this slow CPU", dt);
+            } else if (dt <= 40.0) {
+                /* cheap after all: filter each rebuilt layer at once from now on, so a
+                   pan or zoom no longer ends with a visible pop */
+                g_map_aa_mode = 1;
+                g_map_drag_live = 1;
+                log_msg("map: edge filter took %.1f ms, applied inline from now on", dt);
             }
             if (changed) InvalidateRect(hwnd, NULL, FALSE);
             return 0;
@@ -47691,6 +47963,23 @@ static LRESULT CALLBACK MapProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         if (wp == 2) {                    /* the animation frame: nothing to draw while hidden */
             static int was_live;
             if (IsIconic(hwnd) || !IsWindowVisible(hwnd)) return 0;
+            {   int want = g_map_anim_ms;
+                double ms = g_map_frame_ms;
+                /* Two tiers: ~30 fps on a normal CPU, the old 60 ms on a slow one.
+                   Hysteresis keeps the choice from flapping around the border. */
+                if (g_map_aa_skip) want = 60;
+                else if (g_map_anim_ms >= 60) {
+                    if (ms < 11.0) want = 33;
+                } else {
+                    if (ms > 18.0) want = 60;
+                }
+                if (want != g_map_anim_ms) {
+                    g_map_anim_ms = want;
+                    SetTimer(hwnd, 2, (UINT)want, NULL);
+                    log_msg("map: animation timer %d ms (frame %.1f ms)", want,
+                            g_map_frame_ms);
+                }
+            }
             {   int live = (g_map_sweep || g_map_demo) ? 1 : 0, i;
                 DWORD now = GetTickCount();
                 if (!live) {
@@ -47741,13 +48030,24 @@ static LRESULT CALLBACK MapProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             int dx = x - g_map_drag_x, dy = y - g_map_drag_y;
             if (dx || dy) {
                 int before = g_map_drag_moved;
+                double oldpx = g_map_pan_x, oldpy = g_map_pan_y;
                 g_map_pan_x += dx;
                 g_map_pan_y += dy;
+                {   RECT cr;
+                    GetClientRect(hwnd, &cr);
+                    cr.bottom -= 26;
+                    map_pan_clamp(&cr);
+                }
                 g_map_drag_x = x;
                 g_map_drag_y = y;
                 g_map_drag_moved += (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy);
-                if (before < 4 && g_map_drag_moved >= 4) KillTimer(hwnd, 4);
-                InvalidateRect(hwnd, NULL, FALSE);
+                if (before < 4 && g_map_drag_moved >= 4) {
+                    KillTimer(hwnd, 4);
+                    g_map_aa_timer = 0;
+                }
+                /* held against the north/south edge: nothing moved, no repaint needed */
+                if (g_map_pan_x != oldpx || g_map_pan_y != oldpy)
+                    InvalidateRect(hwnd, NULL, FALSE);
             }
             return 0;
         }
@@ -47828,6 +48128,9 @@ static LRESULT CALLBACK MapProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         g_map_drag_x = (int)(short)LOWORD(lp);
         g_map_drag_y = (int)(short)HIWORD(lp);
         g_map_drag_moved = 0;
+        g_map_pan_ok = 0;
+        g_map_pan_need = 1;
+        InvalidateRect(hwnd, NULL, FALSE);
         SetCapture(hwnd);
         return 0;
     }
@@ -47884,6 +48187,7 @@ static LRESULT CALLBACK MapProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         KillTimer(hwnd, 2);
         KillTimer(hwnd, 3);
         KillTimer(hwnd, 4);
+        g_map_aa_timer = 0;
         g_map_float = 0;
         g_map_full = 0;
         g_map_win = NULL;
@@ -47980,7 +48284,7 @@ static void map_timers(int on)
     if (g_map_float) on = 1;              /* a window of its own is always visible */
     if (on) {
         SetTimer(g_map_win, 1, 1000, NULL);
-        SetTimer(g_map_win, 2, 60, NULL);     /* ~16 fps: the pulse and the sweep */
+        SetTimer(g_map_win, 2, (UINT)g_map_anim_ms, NULL);  /* 33 or 60 ms, see map_paint */
         if (g_map_demo) SetTimer(g_map_win, 3, 900, NULL);
     } else {
         KillTimer(g_map_win, 1);
