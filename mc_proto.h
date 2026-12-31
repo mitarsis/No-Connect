@@ -136,8 +136,8 @@ int mc_dm_open(const unsigned char secret[32], const unsigned char *enc, int len
    attempt byte that follows the text's NUL when the block has it, and one
    random byte so repeated ACKs hash differently. Returns 6 or 0 on bad args.
    mc_ack_packet wraps ACK bytes into a raw OTA packet: flood (route type 0x01,
-   path byte 0x40 = 2-byte path hashes, 0 hops) or direct (route type 0x02, packed
-   width/hops, route bytes);
+   path byte = 0 hops with hash_bytes 1..3, 2 bytes = 0x40) or direct (route type 0x02,
+   packed width/hops, route bytes);
    returns the packet length or -1 when the arguments do not fit. */
 int mc_dm_ack_hash(const unsigned char *plain, int plain_len, int text_len,
                    const unsigned char sender_pub[MC_PUBKEY_LEN],
@@ -146,9 +146,10 @@ int mc_ack_packet(unsigned char *out, int cap, const unsigned char ack[6],
                   int flood, int hops, int width, const unsigned char *path);
 
 /* Optional hub channel send: wrap a channel text into a raw GRP_TXT flood packet with
-   2-byte path hashes (route type 0x01, path byte 0x40) and the channel PSK from
-   CHANNEL_INFO: [ts LE][type 0][text] zero-padded, AES-128-ECB, 2-byte HMAC-SHA256 keyed
-   by secret + 16 zero bytes, payload [sha256(secret)[0]][MAC][ciphertext]. */
+   hash_bytes (1..3) path hashes (route type 0x01, path byte ((hash_bytes-1)<<6), 0 hops)
+   and the channel PSK from CHANNEL_INFO: [ts LE][type 0][text] zero-padded,
+   AES-128-ECB, 2-byte HMAC-SHA256 keyed by secret + 16 zero bytes, payload
+   [sha256(secret)[0]][MAC][ciphertext]. */
 int mc_chan_packet(unsigned char *out, int cap, const unsigned char secret[MC_CHAN_SECRET],
                    unsigned int ts, const unsigned char *text, int text_len);
 
@@ -166,9 +167,9 @@ int mc_transport_code(const unsigned char scope_key[16], int payload_type,
                       const unsigned char *payload, int payload_len);
 int mc_chan_packet_scoped(unsigned char *out, int cap, const unsigned char secret[MC_CHAN_SECRET],
                           unsigned int ts, const unsigned char *text, int text_len,
-                          const unsigned char scope_key[16]);
+                          const unsigned char scope_key[16], int hash_bytes);
 int mc_ack_packet_scope(unsigned char *out, int cap, const unsigned char ack[6],
                         int flood, int hops, int width, const unsigned char *path,
-                        const unsigned char scope_key[16]);
+                        const unsigned char scope_key[16], int hash_bytes);
 
 #endif /* MC_PROTO_H */

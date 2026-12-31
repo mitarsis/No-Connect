@@ -3,8 +3,9 @@
 
 Runs noconnect.exe with two mock companions and checks that the Hub page shows
 every hub option (hubid/huback/hubsend/hubchan/hubchanvia), that the checkboxes
-follow the ini, that dependencies work (ACK/DM send need the identity layer,
-turning the layer off clears them), that changes are logged, written to the ini
+follow the ini, that dependencies work (ACK/DM send need the master option "act
+as the main node"; turning it off clears and disables them, turning it on enables
+them again), that changes are logged, written to the ini
 and applied to the running hub, and that the transmitter combo saves
 hubchanvia=<node>.
 
@@ -92,6 +93,16 @@ def checked(h):
     return u.SendMessageW(h, 0x00F0, 0, 0) == 1     # BM_GETCHECK
 
 
+def enabled(h):
+    return bool(u.IsWindowEnabled(h))
+
+
+def text_of(h):
+    b = ctypes.create_unicode_buffer(200)
+    u.GetWindowTextW(h, b, 200)
+    return b.value
+
+
 def cb_text(cb, i):
     buf = ctypes.create_unicode_buffer(160)
     u.SendMessageW(cb, CB_GETLBTEXT, i, ctypes.addressof(buf))
@@ -154,8 +165,12 @@ def main():
         cb_via = u.GetDlgItem(st, ID_SET_HUB_CHANVIA)
         ok &= check("all hub option controls exist",
                     all((cb_id, cb_ack, cb_send, cb_chan, cb_via)))
+        ok &= check("master checkbox says it acts as the main node",
+                    "Действовать от имени главной ноды" in text_of(cb_id), text_of(cb_id))
         ok &= check("checkboxes follow ini (all four checked)",
                     all(checked(c) for c in (cb_id, cb_ack, cb_send, cb_chan)))
+        ok &= check("dependent options are live while the master is on",
+                    enabled(cb_ack) and enabled(cb_send) and enabled(cb_chan))
         n = u.SendMessageW(cb_via, CB_GETCOUNT, 0, 0)
         items = [cb_text(cb_via, i) for i in range(n)]
         ok &= check("transmitter combo has auto + both hub nodes",
@@ -182,17 +197,27 @@ def main():
         ok &= check("identity off clears ACK and DM send, keeps channel",
                     not checked(cb_id) and not checked(cb_ack) and not checked(cb_send)
                     and checked(cb_chan))
+        ok &= check("identity off greys out ACK and DM send, channel stays live",
+                    not enabled(cb_ack) and not enabled(cb_send) and enabled(cb_chan))
         it = read_text(ini_p)
         ok &= check("ini drops hubid/huback/hubsend keeps hubchan=1",
                     "hubid=1" not in it and "hubsend=1" not in it and "hubchan=1" in it)
 
-        # DM send on auto-enables identity
+        # master on enables the dependent options again; DM send can then be ticked
+        mark = len(read_text(clog))
+        u.SendMessageW(cb_id, BM_CLICK, 0, 0)
+        ok &= wait_for(lambda: "settings: hub layers hubid=1 huback=0 hubsend=0 hubchan=1"
+                       in read_text(clog)[mark:], 6)
+        time.sleep(0.3)
+        ok &= check("master on enables dependent options again",
+                    checked(cb_id) and enabled(cb_ack) and enabled(cb_send) and
+                    not checked(cb_ack) and not checked(cb_send))
         mark = len(read_text(clog))
         u.SendMessageW(cb_send, BM_CLICK, 0, 0)
         ok &= wait_for(lambda: "settings: hub layers hubid=1 huback=0 hubsend=1 hubchan=1"
                        in read_text(clog)[mark:], 6)
         time.sleep(0.3)
-        ok &= check("DM send on auto-enables identity",
+        ok &= check("DM send ticked after master is on",
                     checked(cb_id) and checked(cb_send) and not checked(cb_ack))
 
         # transmitter combo -> NodeB

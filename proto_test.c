@@ -459,24 +459,47 @@ int main(void)
             CHECK_EQ(hex2bin("1f07fbd90c655384f6efcaa1eb892275d16f50cd5868e836f58ddfcedf81fbdade84c0", exp + 16, 35), 35);
             CHECK_EQ(mc_transport_code(scope, 0x05, exp + 16, 35), 0x3df5);
             n4 = mc_chan_packet_scoped(pkt, (int)sizeof(pkt), sec, 1798403806u,
-                                       (const unsigned char *)"Node_B: Ping", 12, scope);
+                                       (const unsigned char *)"Node_B: Ping", 12, scope, 2);
             CHECK_EQ(n4, 41);
             CHECK_EQ(hex2bin("14f53d0000401f07fbd90c655384f6efcaa1eb892275d16f50cd5868e836f58ddfcedf81fbdade84c0", exp, 41), 41);
             CHECK_EQ(memcmp(pkt, exp, 41), 0);
             n4 = mc_chan_packet_scoped(pkt, 40, sec, 1798403806u,
-                                       (const unsigned char *)"Node_B: Ping", 12, scope);
+                                       (const unsigned char *)"Node_B: Ping", 12, scope, 2);
             CHECK_EQ(n4, -1);
             n4 = mc_chan_packet_scoped(pkt, (int)sizeof(pkt), sec, 1798403806u,
-                                       (const unsigned char *)"Node_B: Ping", 12, zero);
+                                       (const unsigned char *)"Node_B: Ping", 12, zero, 2);
             CHECK_EQ(n4, 37);
+            /* path hash width comes from the transmitter's DEVICE_INFO: 1 byte = 0x00,
+               3 bytes = 0x80 instead of the old hardcoded 0x40 */
+            CHECK_EQ(mc_chan_packet_scoped(pkt, (int)sizeof(pkt), sec, 1798403806u,
+                                           (const unsigned char *)"Node_B: Ping", 12, zero, 1), 37);
+            CHECK_EQ(pkt[0], 0x15);
+            CHECK_EQ(pkt[1], 0x00);
+            CHECK_EQ(mc_chan_packet_scoped(pkt, (int)sizeof(pkt), sec, 1798403806u,
+                                           (const unsigned char *)"Node_B: Ping", 12, zero, 3), 37);
+            CHECK_EQ(pkt[0], 0x15);
+            CHECK_EQ(pkt[1], 0x80);
+            CHECK_EQ(mc_chan_packet_scoped(pkt, (int)sizeof(pkt), sec, 1798403806u,
+                                           (const unsigned char *)"Node_B: Ping", 12, scope, 1), 41);
+            CHECK_EQ(pkt[0], 0x14);
+            CHECK_EQ(pkt[5], 0x00);
+            CHECK_EQ(mc_chan_packet_scoped(pkt, (int)sizeof(pkt), sec, 1798403806u,
+                                           (const unsigned char *)"Node_B: Ping", 12, scope, 0), -1);
+            CHECK_EQ(mc_chan_packet_scoped(pkt, (int)sizeof(pkt), sec, 1798403806u,
+                                           (const unsigned char *)"Node_B: Ping", 12, zero, 4), -1);
             CHECK_EQ(hex2bin("010203040506", ack, 6), 6);
             CHECK_EQ(mc_transport_code(scope, 0x03, ack, 6), 0x02b9);
-            n4 = mc_ack_packet_scope(pkt, (int)sizeof(pkt), ack, 1, 0, 1, NULL, scope);
+            n4 = mc_ack_packet_scope(pkt, (int)sizeof(pkt), ack, 1, 0, 1, NULL, scope, 2);
             CHECK_EQ(n4, 12);
             CHECK_EQ(hex2bin("0cb902000040010203040506", exp, 12), 12);
             CHECK_EQ(memcmp(pkt, exp, 12), 0);
-            CHECK_EQ(mc_ack_packet_scope(pkt, 11, ack, 1, 0, 1, NULL, scope), -1);
-            CHECK_EQ(mc_ack_packet_scope(pkt, (int)sizeof(pkt), ack, 1, 0, 1, NULL, zero), 8);
+            CHECK_EQ(mc_ack_packet_scope(pkt, 11, ack, 1, 0, 1, NULL, scope, 2), -1);
+            CHECK_EQ(mc_ack_packet_scope(pkt, (int)sizeof(pkt), ack, 1, 0, 1, NULL, zero, 2), 8);
+            CHECK_EQ(mc_ack_packet_scope(pkt, (int)sizeof(pkt), ack, 1, 0, 1, NULL, zero, 1), 8);
+            CHECK_EQ(pkt[1], 0x00);
+            CHECK_EQ(mc_ack_packet_scope(pkt, (int)sizeof(pkt), ack, 1, 0, 1, NULL, zero, 3), 8);
+            CHECK_EQ(pkt[1], 0x80);
+            CHECK_EQ(mc_ack_packet_scope(pkt, (int)sizeof(pkt), ack, 1, 0, 1, NULL, zero, 0), -1);
             CHECK_EQ(mc_transport_code(NULL, 0x03, ack, 6), 0);
         }
     }

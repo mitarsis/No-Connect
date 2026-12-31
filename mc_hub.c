@@ -68,6 +68,7 @@
 #define CMD_SEND_CHANNEL_TXT 0x03
 #define CMD_SEND_RAW_PACKET 0x41
 #define PKT_CHANNEL_INFO    0x12
+#define PKT_DEVICE_INFO     0x0D
 #define PKT_OK              0x00
 #define PKT_ERR             0x01
 #define PKT_MSG_SENT        0x06
@@ -224,6 +225,7 @@ typedef struct {
     int     raw_n;                     /* pending CMD_SEND_RAW_PACKET replies */
     DWORD   raw_t;                     /* deadline of the oldest pending raw command */
     int     raw_unsupported;           /* firmware refused 0x41 as unsupported on this link */
+    int     path_hash;                 /* path hash width in bytes (1..3) from DEVICE_INFO; 0 = unknown */
     unsigned char *hold;               /* client frames held while raw_n > 0: [0x3C][len][body]... */
     int     hold_len, hold_cap;
     unsigned char *cq;                 /* paced wrapped client frames: [0x3C][len][body]... */
@@ -262,6 +264,8 @@ typedef struct {
 static node_t   g_node[MAX_NODES];
 static int      g_nodes = 0;
 static int      g_primary = 0;
+static int      g_primary_home = 0;      /* the primary from config: failover returns here */
+static DWORD    g_primary_home_t = 0;    /* since when the home primary has been up again */
 
 /* "up" means the node answered APP_START with SELF_INFO, not merely that a TCP or
    BLE socket was accepted: a link that accepts the hub and dies a tick later must not
@@ -606,6 +610,8 @@ static int load_config(const char *path)
             if (!_stricmp(g_node[i].name, primary)) { g_primary = i; break; }
     }
     if (g_nodes == 0) { logf_("config: no nodes"); return 0; }
+    g_primary_home = g_primary;
+    g_primary_home_t = 0;
     logf_("config: %d node(s), primary '%s', listen %s:%d",
           g_nodes, g_node[g_primary].name, g_listen_host, g_listen_port);
     return 1;
@@ -1352,7 +1358,8 @@ static void raw_client_send(int route, const unsigned char *body, int len)
     else client_write_frame(body, len);
 }
 
-static int raw_pick_node(void);   /* defined with the raw DM send below */
+static int pick_tx_node(int prefer_idx);   /* the one radio-choice rule, defined below */
+static int node_hash_bytes(int idx);
 
 /* Build the ACK for a recovered echo and hand it to a capable node (primary first)
    as [0x41][priority 0][raw packet]. The ACK is signed by the main identity in RAM,
@@ -1367,7 +1374,7 @@ static void ack_send_echo(int ci, const unsigned char *plain, int plain_len,
     int pl, hops = 0, width = 1, direct = 0, n, ni;
 
     if (!g_ack_on || !plain || !pub || ci < 0 || ci >= g_contacts_n) return;
-    ni = raw_pick_node();
+    ni = pick_tx_node(-1);
     if (ni < 0) return;
     rec = g_contacts[ci].body;
     if (g_contacts[ci].len < CONTACT_MIN) return;
@@ -1385,7 +1392,7 @@ static void ack_send_echo(int ci, const unsigned char *plain, int plain_len,
     }
     n = mc_ack_packet_scope(pkt, (int)sizeof(pkt), ack, direct ? 0 : 1, hops, width,
                             direct ? (rec + MC_CONTACT_PATH_OFF) : NULL,
-                            g_scope_on ? g_scope_key : NULL);
+                            g_scope_on ? g_scope_key : NULL, node_hash_bytes(ni));
     if (n <= 0 || n + 2 > (int)sizeof(frame)) return;
     if (!raw_q_push(&g_node[ni], 0, 0)) return;
     frame[0] = CMD_SEND_RAW_PACKET;
@@ -1407,19 +1414,66 @@ static void ack_send_echo(int ci, const unsigned char *plain, int plain_len,
     }
 }
 
-/* ---------- optional raw DM send as the main identity (hubsend=1 / hub.ini send=1) ---------- */
+/* ---------- one rule for every packet the hub puts on the air itself ---------- */
 
-static int raw_pick_node(void)
+/* Average SNR (dB) of the radio-log frames a node heard, or -1e9 with fewer than 10
+   frames (not enough history to judge a radio by). This is RX SNR of the node's own
+   radio: it says how well that node hears the mesh, not how the mesh hears it. */
+static double raw_node_snr_db(const node_t *nd)
+{
+    if (!nd || nd->frames < 10) return -1e9;
+    return (double)nd->snr4_sum / (double)nd->frames / 4.0;
+}
+
+/* Choice of transmitter for raw ACK, raw DM and raw channel alike: an up node that
+   supports CMD_SEND_RAW_PACKET, with the primary as the default. Another node wins
+   only when it has at least 10 RX frames and its average SNR is better than the
+   primary's by 1.5 dB (hysteresis); while the primary has fewer than 10 frames a node
+   with history wins. prefer_idx is a hard override (chanvia) while it is usable.
+   The old split (only raw channels looked at SNR, DM/ACK always went primary first)
+   is gone: every hub-built packet follows this one rule. */
+static int pick_tx_node(int prefer_idx)
+{
+    int i, first = -1, best = -1, primary_ok;
+    double bs = -1e9;
+    if (prefer_idx >= 0 && prefer_idx < g_nodes && node_up(&g_node[prefer_idx]) &&
+        !g_node[prefer_idx].raw_unsupported)
+        return prefer_idx;
+    for (i = 0; i < g_nodes; i++) {
+        double s;
+        if (!node_up(&g_node[i]) || g_node[i].raw_unsupported) continue;
+        if (first < 0) first = i;
+        s = raw_node_snr_db(&g_node[i]);
+        if (s > -1e8 && s > bs) { bs = s; best = i; }
+    }
+    if (first < 0) return -1;
+    primary_ok = (g_primary >= 0 && g_primary < g_nodes && node_up(&g_node[g_primary]) &&
+                  !g_node[g_primary].raw_unsupported);
+    if (best < 0) return primary_ok ? g_primary : first;   /* nobody has history */
+    if (!primary_ok || best == g_primary) return best;
+    {   double ps = raw_node_snr_db(&g_node[g_primary]);
+        if (ps > -1e8 && bs - ps < 1.5) return g_primary;  /* hysteresis: primary stays */
+    }
+    return best;
+}
+
+/* Path hash width in bytes (1..3) to use for a flood packet transmitted by node idx:
+   its own DEVICE_INFO value, else the primary's, else any known node's, else the old
+   2-byte default (firmware that does not report the field). */
+static int node_hash_bytes(int idx)
 {
     int i;
-    if (g_primary >= 0 && g_primary < g_nodes && node_up(&g_node[g_primary]) &&
-        !g_node[g_primary].raw_unsupported)
-        return g_primary;
+    if (idx >= 0 && idx < g_nodes && g_node[idx].path_hash >= 1 && g_node[idx].path_hash <= 3)
+        return g_node[idx].path_hash;
+    if (g_primary >= 0 && g_primary < g_nodes && g_node[g_primary].path_hash >= 1 &&
+        g_node[g_primary].path_hash <= 3)
+        return g_node[g_primary].path_hash;
     for (i = 0; i < g_nodes; i++)
-        if (i != g_primary && node_up(&g_node[i]) && !g_node[i].raw_unsupported)
-            return i;
-    return -1;
+        if (g_node[i].path_hash >= 1 && g_node[i].path_hash <= 3) return g_node[i].path_hash;
+    return 2;
 }
+
+/* ---------- optional raw DM send as the main identity (hubsend=1 / hub.ini send=1) ---------- */
 
 static int raw_offer_to_node(int ctx_idx, int node_idx)
 {
@@ -1491,7 +1545,7 @@ static void raw_tx_fail(int ctx_idx, int why, int code)
     t = &g_raw_tx[ctx_idx];
     if (!t->used || t->state != 1) return;
     if (why == 1) {
-        ni = raw_pick_node();
+        ni = pick_tx_node(-1);
         if (ni >= 0) {
             logf_("rawsend: '%s' does not support CMD_SEND_RAW_PACKET (ERR code %d); retrying via '%s'",
                   g_node[t->node_idx].name, code, g_node[ni].name);
@@ -1668,12 +1722,12 @@ static int raw_contact_by_prefix(const unsigned char *pfx)
    record (direct when known, else plain flood). Returns 0 when the hub must leave
    the command to the ordinary companion path (not a plain DM, unknown contact,
    bad size, key not ready, layer off). */
-static int raw_build_dm(const unsigned char *cmd, int clen, raw_tx_t *t)
+static int raw_build_dm(const unsigned char *cmd, int clen, int hash_node, raw_tx_t *t)
 {
     const unsigned char *rec, *pub;
     unsigned char plain[256], secret[32], sealed[512], ack[6];
     int ci, type, attempt, text_len, pl, hops = 0, width = 1, direct = 0, path_bytes = 0;
-    int blocks, packet_len, off, n;
+    int blocks, packet_len, off, n, flood_pl;
     unsigned int ts;
 
     if (!g_send_on || !g_ident_on || !g_main_key_ok || !g_main_pub_ok) return 0;
@@ -1702,6 +1756,7 @@ static int raw_build_dm(const unsigned char *cmd, int clen, raw_tx_t *t)
             path_bytes = pb;
         }
     }
+    flood_pl = (unsigned char)((node_hash_bytes(hash_node) - 1) << 6);
     blocks = (5 + text_len + 15) / 16;
     packet_len = 1 + 1 + path_bytes + 1 + 1 + 2 + blocks * 16;
     if (packet_len + 2 > MC_TX_MAX) return 0;   /* cannot fit the companion raw command */
@@ -1763,7 +1818,7 @@ static int raw_build_dm(const unsigned char *cmd, int clen, raw_tx_t *t)
             t->pkt[2] = (unsigned char)((code >> 8) & 0xFF);
             t->pkt[3] = 0;
             t->pkt[4] = 0;
-            t->pkt[5] = 0x40;
+            t->pkt[5] = (unsigned char)flood_pl;
             memcpy(t->pkt + 6, pbuf, (size_t)plen);
             off = 6 + plen;
         } else {
@@ -1773,7 +1828,7 @@ static int raw_build_dm(const unsigned char *cmd, int clen, raw_tx_t *t)
                 return 0;
             }
             t->pkt[0] = (unsigned char)((0x02 << 2) | 0x01);
-            t->pkt[1] = 0x40;           /* flood with 2-byte path hashes (Moscow mesh), 0 hops */
+            t->pkt[1] = (unsigned char)flood_pl;   /* flood, transmitter's hash width, 0 hops */
             memcpy(t->pkt + 2, pbuf, (size_t)plen);
             off = 2 + plen;
         }
@@ -1811,9 +1866,9 @@ static int raw_send_intercept(int client_route, const unsigned char *cmd, int cl
     t->client_route = client_route;
     t->cmd_len = clen;
     memcpy(t->cmd, cmd, (size_t)clen);
-    if (!raw_build_dm(cmd, clen, t)) return 0;
-    ni = raw_pick_node();
+    ni = pick_tx_node(-1);
     if (ni < 0) return 0;
+    if (!raw_build_dm(cmd, clen, ni, t)) return 0;
     t->used = 1;
     if (!raw_offer_to_node(ctx, ni)) { t->used = 0; return 0; }
     return 1;
@@ -1855,7 +1910,7 @@ static void raw_chan_learn(int i, const unsigned char *b, int n)
               nd->ch_name[ch.index], ch.index, nd->name);
 }
 
-static int raw_build_chan(const unsigned char *cmd, int clen, int node_idx, raw_tx_t *t)
+static int raw_build_chan(const unsigned char *cmd, int clen, int node_idx, int hash_bytes, raw_tx_t *t)
 {
     node_t *nd;
     int slot, text_len, n, tl;
@@ -1876,7 +1931,7 @@ static int raw_build_chan(const unsigned char *cmd, int clen, int node_idx, raw_
     if (tl <= 0 || tl >= (int)sizeof(text)) return 0;
     n = mc_chan_packet_scoped(t->pkt, MC_TX_MAX - 2, nd->ch_sec[slot], ts,
                               (const unsigned char *)text, tl,
-                              g_scope_on ? g_scope_key : NULL);
+                              g_scope_on ? g_scope_key : NULL, hash_bytes);
     if (n <= 0) return 0;
     t->pkt_len = n;
     t->priority = 0x01;
@@ -1887,48 +1942,6 @@ static int raw_build_chan(const unsigned char *cmd, int clen, int node_idx, raw_
             sizeof(t->cname) - 1);
     t->cname[sizeof(t->cname) - 1] = 0;
     return 1;
-}
-
-/* Which node should carry a primary-stream channel packet: the one whose radio hears
-   the mesh best by its own RX log (average SNR over frames), with a 1.5 dB margin so
-   the primary stays the default unless another node is clearly better. Needs at least
-   10 RX frames of history for a node to be scored; a node with enough data beats the
-   primary if the primary is still below 10 frames, and when no node has data yet the
-   primary is used (then any capable node). The message itself is always written with
-   the primary's name (main identity), the transmitter only changes which radio sends
-   it. */
-static double raw_node_snr_db(const node_t *nd)
-{
-    if (!nd || nd->frames < 10) return -1e9;
-    return (double)nd->snr4_sum / (double)nd->frames / 4.0;
-}
-
-static int raw_chan_pick_node(void)
-{
-    int i, best = -1;
-    double bs = -1e9;
-    for (i = 0; i < g_nodes; i++) {
-        double s;
-        if (!node_up(&g_node[i]) || g_node[i].raw_unsupported) continue;
-        s = raw_node_snr_db(&g_node[i]);
-        if (s > bs) { bs = s; best = i; }
-    }
-    if (best < 0) {
-        if (g_primary >= 0 && g_primary < g_nodes && node_up(&g_node[g_primary]) &&
-            !g_node[g_primary].raw_unsupported)
-            return g_primary;
-        for (i = 0; i < g_nodes; i++)
-            if (node_up(&g_node[i]) && !g_node[i].raw_unsupported) return i;
-        return -1;
-    }
-    if (best != g_primary && g_primary >= 0 && g_primary < g_nodes &&
-        node_up(&g_node[g_primary]) && !g_node[g_primary].raw_unsupported) {
-        double ps = raw_node_snr_db(&g_node[g_primary]);
-        /* hysteresis only when the primary has its own history to compare with; if it
-           is still below 10 frames while another node has data, the node with data wins */
-        if (ps > -1e8 && bs - ps < 1.5) best = g_primary;
-    }
-    return best;
 }
 
 /* Returns 1 when the hub took this CMD_SEND_CHANNEL_TXT over; 0 lets client_read
@@ -1964,7 +1977,7 @@ static int raw_chan_intercept(int client_route, const unsigned char *cmd, int cl
                 logf_("rawchan: chosen node '%s' is not available or cannot send raw, using auto choice",
                       g_chanvia_cfg);
         }
-        if (ni < 0) ni = raw_chan_pick_node();
+        if (ni < 0) ni = pick_tx_node(-1);
         if (ni < 0) return 0;
         sec = g_primary;
     }
@@ -1974,7 +1987,7 @@ static int raw_chan_intercept(int client_route, const unsigned char *cmd, int cl
     t->client_route = client_route;
     t->cmd_len = clen;
     memcpy(t->cmd, cmd, (size_t)clen);
-    if (!raw_build_chan(cmd, clen, sec, t)) return 0;
+    if (!raw_build_chan(cmd, clen, sec, node_hash_bytes(ni), t)) return 0;
     t->used = 1;
     if (!raw_offer_to_node(ctx, ni)) { t->used = 0; return 0; }
     return 1;
@@ -2175,6 +2188,13 @@ static void node_frame(int i, const unsigned char *b, int n)
         }
     }
     if (b[0] == PKT_CHANNEL_INFO) raw_chan_learn(i, b, n);
+    if (b[0] == PKT_DEVICE_INFO && n >= 82 && b[1] >= 3) {
+        unsigned char hb = (b[81] <= 2) ? (unsigned char)(b[81] + 1) : 2;
+        if (g_node[i].path_hash != hb) {
+            g_node[i].path_hash = hb;
+            logf_("node '%s': path hash width %d byte(s) (DEVICE_INFO)", g_node[i].name, (int)hb);
+        }
+    }
     if (echo_handle_reply(i, b, n)) return;
     if (raw_handle_reply(i, b, n)) return;
     if (b[0] == PKT_LOG_RX && n >= 4) {
@@ -3065,31 +3085,64 @@ static void client_read(void)
 
 /* ---------- primary failover ---------- */
 
+/* The primary changed (failover or failback): keep an already exported main key in
+   RAM so the identity survives, or ask the new primary for its key if none was loaded. */
+static void primary_identity_note(int idx)
+{
+    if (g_ident_on && g_main_key_ok) {
+        const char *mn = (g_main_node >= 0 && g_main_node < g_nodes && g_node[g_main_node].name[0])
+                         ? g_node[g_main_node].name : "?";
+        logf_("identity: primary switched to '%s'; main key of '%s' kept in RAM (identity survives failover)",
+              g_node[idx].name, mn);
+    } else if (g_ident_on && echo_set_pub(g_node[idx].self, g_node[idx].self_n)) {
+        /* no key was loaded yet: fall back to asking the new primary for its key */
+        g_key_asked = 0;
+        g_key_pending = 0;
+        g_key_node = -1;
+        echo_request_key(idx);
+    }
+}
+
 static void pick_primary(void)
 {
     int i;
-    if (node_up(&g_node[g_primary])) { g_primary_down_t = 0; return; }
-    if (!g_primary_down_t) { g_primary_down_t = now_ms() ? now_ms() : 1; return; }
-    if ((DWORD)(now_ms() - g_primary_down_t) < 10000) return;   /* give it ten seconds */
-    for (i = 0; i < g_nodes; i++) {
-        if (i == g_primary || !node_up(&g_node[i])) continue;
-        logf_("hub: primary '%s' has been down for %d s, switching to '%s'",
-              g_node[g_primary].name, (int)((now_ms() - g_primary_down_t) / 1000),
-              g_node[i].name);
-        g_primary = i;
+    DWORD now = now_ms();
+    if (g_primary_home < 0 || g_primary_home >= g_nodes) g_primary_home = g_primary;
+    if (node_up(&g_node[g_primary])) {
         g_primary_down_t = 0;
-        if (g_ident_on && g_main_key_ok) {
-            const char *mn = (g_main_node >= 0 && g_main_node < g_nodes && g_node[g_main_node].name[0])
-                             ? g_node[g_main_node].name : "?";
-            logf_("identity: primary switched to '%s'; main key of '%s' kept in RAM (identity survives failover)",
-                  g_node[i].name, mn);
-        } else if (g_ident_on && echo_set_pub(g_node[i].self, g_node[i].self_n)) {
-            /* no key was loaded yet: fall back to asking the new primary for its key */
-            g_key_asked = 0;
-            g_key_pending = 0;
-            g_key_node = -1;
-            echo_request_key(i);
+        /* failback: after a failover return to the configured primary once it has
+           stayed up for 15 s, so a flapping link does not move the client again */
+        if (g_primary != g_primary_home && node_up(&g_node[g_primary_home])) {
+            if (!g_primary_home_t) { g_primary_home_t = now ? now : 1; return; }
+            if ((DWORD)(now - g_primary_home_t) >= 15000) {
+                int old = g_primary;
+                g_primary = g_primary_home;
+                g_primary_down_t = 0;
+                g_primary_home_t = 0;
+                logf_("hub: primary '%s' is back for 15 s, returning from '%s' to '%s'",
+                      g_node[g_primary].name, g_node[old].name, g_node[g_primary].name);
+                primary_identity_note(g_primary);
+                client_close();            /* the client reconnects and gets the home SELF_INFO */
+            }
+        } else {
+            g_primary_home_t = 0;
         }
+        return;
+    }
+    g_primary_home_t = 0;
+    if (!g_primary_down_t) { g_primary_down_t = now ? now : 1; return; }
+    if ((DWORD)(now - g_primary_down_t) < 10000) return;   /* give it ten seconds */
+    /* deterministic order: the next live node after the current primary in config order */
+    for (i = 1; i < g_nodes; i++) {
+        int k = (g_primary + i) % g_nodes;
+        if (k == g_primary || !node_up(&g_node[k])) continue;
+        logf_("hub: primary '%s' has been down for %d s, switching to '%s'",
+              g_node[g_primary].name, (int)((now - g_primary_down_t) / 1000),
+              g_node[k].name);
+        g_primary = k;
+        g_primary_down_t = 0;
+        g_primary_home_t = 0;
+        primary_identity_note(k);
         client_close();                /* the client reconnects and gets the new SELF_INFO */
         return;
     }
@@ -3280,6 +3333,8 @@ static int hub_parse_nodes(const char *list)
         logf_("config: the client's node list has no usable entry");
         return 0;
     }
+    g_primary_home = g_primary;
+    g_primary_home_t = 0;
     logf_("config: %d node(s) from the client's ini, primary '%s'",
           g_nodes, g_node[g_primary].name);
     return 1;
@@ -3656,6 +3711,8 @@ static void hub_reset_state(void)
     memset(g_node, 0, sizeof(g_node));
     g_nodes = 0;
     g_primary = 0;
+    g_primary_home = 0;
+    g_primary_home_t = 0;
     g_primary_down_t = 0;
     g_last_primary_tx = 0;
     g_hub_stop = 0;

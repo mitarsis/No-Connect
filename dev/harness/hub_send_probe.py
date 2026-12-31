@@ -13,6 +13,8 @@ MSG_SENT / ACK frames with the client's route.
   send+direct2      raw TXT_MSG direct 2 hops with 2-byte hashes
   send+flood        contact route unknown -> flood, priority 1
   send+secondary    primary refuses raw (ERR 1) -> retry via NodeB
+  send+auto         NodeB hears the mesh much better (RX SNR): the same unified
+                    radio rule as raw channels sends the raw DM through NodeB
   send+tablefull    primary answers ERR 3 -> standard fallback via primary
   send+silent       primary ignores raw -> 3 s timeout, standard fallback
   send+toobig       150-byte text does not fit the 15-byte route -> standard fallback
@@ -249,7 +251,7 @@ def run_case(name, send_on, flags_a, flags_b, kind, text=b"hello raw", scope_key
                 time.sleep(0.1)
             return None
 
-        want_raw = kind in ("direct0", "direct2", "flood", "secondary", "wrapped", "scoped", "tablefull", "silent")
+        want_raw = kind in ("direct0", "direct2", "flood", "secondary", "auto", "wrapped", "scoped", "tablefull", "silent")
         sent = find_sent(want_route, 8 if want_raw else 6)
         ack = find_msg(want_route, 0x82, 8)
         time.sleep(0.4)
@@ -264,7 +266,7 @@ def run_case(name, send_on, flags_a, flags_b, kind, text=b"hello raw", scope_key
             info["sent"] = "%08x tmo=%d" % (tag, tmo)
         if ack:
             info["ack"] = struct.unpack("<I", ack[1:5])[0] == tag
-        raw_use = ra if kind != "secondary" else rb
+        raw_use = rb if kind in ("secondary", "auto") else ra
         if raw_use:
             d = decode_txt_packet(raw_use[0]["packet"])
             if d:
@@ -297,10 +299,10 @@ def run_case(name, send_on, flags_a, flags_b, kind, text=b"hello raw", scope_key
             print("  %-7s %s" % (k, v))
         if not (ok and sent and ack and info["ack"]):
             ok = False
-        if kind in ("direct0", "direct2", "flood", "secondary", "wrapped", "scoped"):
+        if kind in ("direct0", "direct2", "flood", "secondary", "auto", "wrapped", "scoped"):
             if not (info["pkt"] and tag is not None and tag >= 0x80000000 and tmo == 15000):
                 ok = False
-            if kind in ("direct0", "secondary", "wrapped"):
+            if kind in ("direct0", "secondary", "auto", "wrapped"):
                 ok &= info.get("hdr", "").startswith("0a/00/direct hops=0")
                 ok &= info.get("prio") == 0
             elif kind == "direct2":
@@ -316,6 +318,10 @@ def run_case(name, send_on, flags_a, flags_b, kind, text=b"hello raw", scope_key
             if kind == "secondary":
                 ok &= info["raw_a"] == 0 and info["raw_b"] == 1
                 ok &= "retrying via 'NodeB'" in ht and "accepted by 'NodeB'" in ht
+                ok &= "ACK for 'Mock node' matched" in ht and "via 'NodeB'" in ht
+            elif kind == "auto":
+                ok &= info["raw_a"] == 0 and info["raw_b"] == 1
+                ok &= "accepted by 'NodeB'" in ht
                 ok &= "ACK for 'Mock node' matched" in ht and "via 'NodeB'" in ht
             elif kind == "wrapped":
                 ok &= info["raw_a"] == 1 and info["raw_b"] == 0
@@ -394,5 +400,8 @@ ok &= run_case("send+toobig", True,
 ok &= run_case("send+off", False, [], [], "off")
 ok &= run_case("send+noident", True, [], [], "noident")
 ok &= run_case("send+wrapped", True, ["--raw-dm-ack"], [], "wrapped")
+ok &= run_case("send+auto", True,
+               ["--raw-dm-ack", "--rx-extra", "12", "--rx-extra-snr", "-4"],
+               ["--raw-dm-ack", "--rx-extra", "20", "--rx-extra-snr", "12"], "auto")
 print("ok=%d" % (1 if ok else 0))
 sys.exit(0 if ok else 1)

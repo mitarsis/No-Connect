@@ -736,18 +736,23 @@ int mc_transport_code(const unsigned char scope_key[16], int payload_type,
     return (int)code;
 }
 
-/* Channel (GRP_TXT) packet. Unscoped: [0x15][0x40][channel hash][2-byte MAC][AES ciphertext].
-   With a non-zero scope key: transport flood [0x14][code LE16][0000][0x40][same payload],
-   where the code is mc_transport_code(scope, 5, payload). secret is the 16-byte channel PSK
-   from CHANNEL_INFO; text is the whole plaintext after the type byte (the firmware sends
-   "<node name>: <text>"). Timestamp, type 0 and zero padding are added here. */
+/* Channel (GRP_TXT) packet. Unscoped: [0x15][path_len][channel hash][2-byte MAC][AES ciphertext].
+   With a non-zero scope key: transport flood [0x14][code LE16][0000][path_len][same payload],
+   where the code is mc_transport_code(scope, 5, payload). path_len is 0 hops with the
+   hash width chosen by hash_bytes (1..3): ((hash_bytes - 1) << 6), so 2 bytes = 0x40.
+   secret is the 16-byte channel PSK from CHANNEL_INFO; text is the whole plaintext after
+   the type byte (the firmware sends "<node name>: <text>"). Timestamp, type 0 and zero
+   padding are added here. */
 int mc_chan_packet_scoped(unsigned char *out, int cap, const unsigned char secret[MC_CHAN_SECRET],
                           unsigned int ts, const unsigned char *text, int text_len,
-                          const unsigned char scope_key[16])
+                          const unsigned char scope_key[16], int hash_bytes)
 {
     unsigned char plain[256], payload[256], chash[32], mac[32], mac_key[32];
     int plen, ctlen, payload_len, scoped, total;
+    unsigned char path_len;
     if (!out || !secret || !text || text_len <= 0) return -1;
+    if (hash_bytes < 1 || hash_bytes > 3) return -1;
+    path_len = (unsigned char)((hash_bytes - 1) << 6);
     plen = 5 + text_len;
     ctlen = (plen + 15) & ~15;
     if (ctlen > (int)sizeof(plain)) return -1;
@@ -777,11 +782,11 @@ int mc_chan_packet_scoped(unsigned char *out, int cap, const unsigned char secre
         out[2] = (unsigned char)((code >> 8) & 0xFF);
         out[3] = 0;
         out[4] = 0;
-        out[5] = 0x40;                                  /* 2-byte path hashes, 0 hops */
+        out[5] = path_len;                              /* 0 hops, configured hash width */
         memcpy(out + 6, payload, (size_t)payload_len);
     } else {
         out[0] = (unsigned char)((0x05 << 2) | 0x01);   /* GRP_TXT, flood */
-        out[1] = 0x40;                                  /* 2-byte path hashes, 0 hops */
+        out[1] = path_len;                              /* 0 hops, configured hash width */
         memcpy(out + 2, payload, (size_t)payload_len);
     }
     memset(plain, 0, sizeof(plain));
@@ -791,7 +796,7 @@ int mc_chan_packet_scoped(unsigned char *out, int cap, const unsigned char secre
 int mc_chan_packet(unsigned char *out, int cap, const unsigned char secret[MC_CHAN_SECRET],
                    unsigned int ts, const unsigned char *text, int text_len)
 {
-    return mc_chan_packet_scoped(out, cap, secret, ts, text, text_len, NULL);
+    return mc_chan_packet_scoped(out, cap, secret, ts, text, text_len, NULL, 2);
 }
 
 int mc_chan_open(const unsigned char secret[MC_CHAN_SECRET], const unsigned char *payload,
@@ -826,11 +831,14 @@ int mc_chan_open(const unsigned char secret[MC_CHAN_SECRET], const unsigned char
 
 int mc_ack_packet_scope(unsigned char *out, int cap, const unsigned char ack[6],
                         int flood, int hops, int width, const unsigned char *path,
-                        const unsigned char scope_key[16])
+                        const unsigned char scope_key[16], int hash_bytes)
 {
     int pb;
     if (!out || !ack) return -1;
     if (flood) {
+        unsigned char path_len;
+        if (hash_bytes < 1 || hash_bytes > 3) return -1;
+        path_len = (unsigned char)((hash_bytes - 1) << 6);   /* 0 hops, configured width */
         if (mc_scope_nonzero(scope_key)) {
             int code = mc_transport_code(scope_key, 0x03, ack, 6);
             if (cap < 12) return -1;
@@ -839,13 +847,13 @@ int mc_ack_packet_scope(unsigned char *out, int cap, const unsigned char ack[6],
             out[2] = (unsigned char)((code >> 8) & 0xFF);
             out[3] = 0;
             out[4] = 0;
-            out[5] = 0x40;
+            out[5] = path_len;
             memcpy(out + 6, ack, 6);
             return 12;
         }
         if (cap < 8) return -1;
         out[0] = (unsigned char)((0x03 << 2) | 0x01);   /* payload ACK, flood */
-        out[1] = 0x40;                                   /* 2-byte hash width (0x40 = (2-1)<<6), 0 hops */
+        out[1] = path_len;
         memcpy(out + 2, ack, 6);
         return 8;
     }
@@ -865,5 +873,5 @@ int mc_ack_packet_scope(unsigned char *out, int cap, const unsigned char ack[6],
 int mc_ack_packet(unsigned char *out, int cap, const unsigned char ack[6],
                   int flood, int hops, int width, const unsigned char *path)
 {
-    return mc_ack_packet_scope(out, cap, ack, flood, hops, width, path, NULL);
+    return mc_ack_packet_scope(out, cap, ack, flood, hops, width, path, NULL, 2);
 }

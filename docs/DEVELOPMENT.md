@@ -69,9 +69,13 @@ python dev\harness\passive_signals_probe.py :: живая трасса, via в �
 python dev\harness\hub_chans_probe.py     :: менеджер «Каналы узлов хаба»
 python dev\harness\hub_aa_probe.py        :: режим хаба: узлы, время, синхронизация
 python dev\harness\hub_chan_probe.py      :: raw-отправка каналов через хаб (mock)
+python dev\harness\hub_send_probe.py      :: raw-отправка ЛС через хаб (mock)
+python dev\harness\hub_ack_probe.py       :: подтверждение входящих ЛС (ACK, mock)
+python dev\harness\hub_identity_probe.py  :: действие от имени главной ноды (hubid, mock)
+python dev\harness\hub_resilience_probe.py :: устойчивость хаба: обрывы и failover
 ```
 
-Протокольные тесты без GUI: `dev\harness\build-proto-test.bat` → `proto_test.exe` (990 проверок).
+Протокольные тесты без GUI: `dev\harness\build-proto-test.bat` → `proto_test.exe` (1006 проверок).
 `run_mock` иногда спотыкается на двух тайминговых проверках trace (`trace answer received`,
 `trace shown in the chat`) — перед выводами о регрессии прогон повторяют.
 

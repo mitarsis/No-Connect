@@ -6,7 +6,9 @@
 ;
 ; listen   - where the client connects (noconnect.ini: host=<host>, port=<port>)
 ; primary  - the node whose identity the client sees; everything the client sends goes
-;            there. If it dies the hub switches to another node and the client reconnects.
+;            there. If it dies the hub switches to the next live node in list order after
+;            10 s and the client reconnects; when the configured primary is back for 15 s
+;            the hub returns to it.
 ; node     - Name@address, one line per node. Transports can be mixed:
 ;              Name@192.168.1.50:5000   TCP (Wi-Fi companion)
 ;              Name@COM6                 USB serial companion, 115200 8N1
@@ -24,35 +26,49 @@ node=Node_A@192.168.1.51:5000
 ; log file next to the exe
 log=hub.log
 
-; identity=1 (default 0): optional hub identity layer, the same switch as hubid=1
-; in noconnect.ini but for the hub.ini fallback. Keeps the primary node's private
-; key in RAM only (never on disk or in the log; wiped on disconnect or primary
-; change) and passively recovers direct messages seen early in the radio RX log
-; of any hub node. Needs firmware that allows private key export; if the node
-; refuses or ignores the request the hub works as usual.
+; The layer options below are all OFF by default; enabled ones transmit on air.
+; "raw" means the hub builds the packet itself and asks a node to transmit it.
+; In the client these are the Hub tab checkboxes:
+;   hubid=1     "Act as the main node (key in memory)"
+;   huback=1    "ACK incoming DMs right away"        (needs hubid=1)
+;   hubsend=1   "Send DMs via a suitable node"        (needs hubid=1)
+;   hubchan=1   "Send channels via a node"
+;   hubchanvia= node for channel messages (auto = the node that hears the mesh best)
+; In this fallback hub.ini the same switches are named identity/ack/send/chanraw/chanvia.
+
+; identity=1 (default 0) - "Act as the main node (key in memory)", the same switch as hubid=1 in
+; noconnect.ini. The hub asks the primary node for its private key once and keeps it in
+; RAM only (never on disk or in the log; wiped on stop/disable). With the key the hub can
+; act on behalf of the main node: show incoming DMs heard by any hub node earlier, ACK them
+; right away and send your DMs. It sends nothing on air by itself; the next two options
+; need it and are greyed out while it is off. Needs firmware that allows private key
+; export; if refused or ignored, the hub works as usual.
 identity=0
 
-; ack=1 (default 0, needs identity=1): answer a recovered echo with an early ACK
-; via CMD_SEND_RAW_PACKET on the primary node (contact route if known, else flood).
-; This transmits on air; off unless explicitly enabled. Verified in a real-node test.
+; ack=1 (default 0, needs identity=1) - "ACK incoming DMs right away": when the hub
+; hears an incoming DM early, it sends the 6-byte ACK itself through the node chosen by
+; the shared rule (primary by default; another node only if it has >= 10 RX frames and
+; its average RX SNR is >= 1.5 dB better). Direct route if known, else flood.
+; This transmits on air. Verified in a real-node test.
 ack=0
 
-; send=1 (default 0, needs identity=1): send plain text DMs as the main identity
-; through any capable node by building the raw TXT_MSG packet in the hub; falls back
-; to the standard companion send on refusal/timeout/oversized route. Mock-tested only.
+; send=1 (default 0, needs identity=1) - "Send DMs via a suitable node": plain text DMs
+; are built by the hub as the main node and sent through the node chosen by the same
+; rule (usually the primary; another capable node if it hears clearly better). Falls
+; back to the standard companion send on refusal, timeout or oversized route.
 send=0
 
-; chanraw=1 (default 0): send channel messages (CMD_SEND_CHANNEL_TXT) as raw GRP_TXT
-; flood packets with 2-byte path hashes. Primary-stream messages always carry the
-; primary node's name (the hub's one identity); the radio with the best average RX SNR
-; (>= 10 frames; wins when the primary has no 10-frame history yet, else needs >= 1.5 dB
-; over the primary) transmits through the channel PSK
-; cached from CHANNEL_INFO (RAM only). Falls back to the standard companion send when
-; the slot is unknown, the text is too long for one raw packet or the node refuses
-; CMD_SEND_RAW_PACKET. Verified on real air (authored Node_A, transmitted via Node_B).
+; chanraw=1 (default 0) - "Send channels via a node": the hub builds the channel
+; message packet itself and asks the chosen node to transmit it. The path hash width
+; comes from the transmitting node's DEVICE_INFO (0x0D byte 81: 0..2 -> 1..3 bytes;
+; old firmware / unknown = 2 bytes = 0x40). Primary-stream messages always carry the
+; primary node's name; the transmitter follows the shared rule: primary by default,
+; another raw-capable node only if it has >= 10 RX frames and its average SNR is
+; >= 1.5 dB better. Falls back to the standard send when the slot is unknown, the text
+; is too long for one raw packet or the node refuses raw. Verified on real air.
 chanraw=0
 
-; chanvia=Name (default empty = auto): force raw channel messages through this
-; hub node instead of the best average RX SNR choice. Unavailable nodes fall back
-; to auto. Same as hubchanvia= in noconnect.ini.
+; chanvia=Name (default empty = auto) - node for channel messages: force them through
+; this hub node instead of the auto choice. Unavailable nodes fall back to auto.
+; Same as hubchanvia= in noconnect.ini.
 ; chanvia=Node_B

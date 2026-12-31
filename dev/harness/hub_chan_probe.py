@@ -3,10 +3,13 @@
 
 Starts the local hub engine against two mock companions and a raw Python client.
 With hub.ini chanraw=1 (the client's hubchan=1) the hub caches CHANNEL_INFO (0x12)
-frames and builds a CMD_SEND_CHANNEL_TXT itself as a raw GRP_TXT flood packet with
-2-byte path hashes: [0x15][0x40][chan hash][MAC2][AES-128-ECB], sent as
+frames and builds a CMD_SEND_CHANNEL_TXT itself as a raw GRP_TXT flood packet: 2-byte path
+hashes by default ([0x15][0x40][chan hash][MAC2][AES-128-ECB]), sent as
 [0x41][priority 1][packet] via the addressed/capable node. The client gets the
 synthetic MSG_SENT (tag >= 0x80000000) and OK it would get from the node itself.
+The path hash width comes from the transmitting node's DEVICE_INFO (82 bytes,
+byte 81 = wire mode 0..2 -> 1..3 bytes; 2 bytes = 0x40); nodes that never reported
+it fall back to the old 2-byte default.
 
   chan+primary    GET_CHANNEL then send on the primary stream: raw via NodeA
   chan+secondary  wrapped 0xA2 to NodeB: raw via NodeB, replies wrapped route 1
@@ -18,6 +21,8 @@ synthetic MSG_SENT (tag >= 0x80000000) and OK it would get from the node itself.
   chan+off        chanraw off: standard CMD_SEND_CHANNEL_TXT reaches the mock
   chan+toolong    text too long for one raw packet: standard send, no raw frame
   chan+refused    NodeA answers raw ERR 3: standard fallback, client still gets MSG_SENT
+  chan+hash1      NodeA DEVICE_INFO reports 1-byte hashes: path byte 0x00
+  chan+hash3      NodeA DEVICE_INFO reports 3-byte hashes: path byte 0x80
 
     python dev/harness/hub_chan_probe.py
 """
@@ -93,14 +98,16 @@ def wait_for(pred, t):
     return False
 
 
-def check_packet(hexpkt, ts, text, scope=None):
+def check_packet(hexpkt, ts, text, scope=None, hash_bytes=2):
     """Validate a channel GRP_TXT packet against the known PSK, ts and plaintext.
-    scope=None: [0x15][0x40][payload]; scope=key: [0x14][code LE16][0000][0x40][payload]."""
+    scope=None: [0x15][path_len][payload]; scope=key: [0x14][code LE16][0000][path_len][payload].
+    path_len = ((hash_bytes - 1) << 6) for 0 hops (2 bytes -> 0x40)."""
     pkt = bytes.fromhex(hexpkt)
+    path_len = (hash_bytes - 1) << 6
     if scope:
         if len(pkt) < 25 or (len(pkt) - 9) % 16 != 0:
             return False, "size %d" % len(pkt)
-        if pkt[0] != 0x14 or pkt[5] != 0x40 or pkt[3:5] != b"\x00\x00":
+        if pkt[0] != 0x14 or pkt[5] != path_len or pkt[3:5] != b"\x00\x00":
             return False, "header %s" % pkt[:6].hex()
         payload = pkt[6:]
         code = int.from_bytes(hmac.new(scope, bytes([5]) + payload, hashlib.sha256).digest()[:2], "little")
@@ -114,7 +121,7 @@ def check_packet(hexpkt, ts, text, scope=None):
     else:
         if len(pkt) < 21 or len(pkt) % 16 != 5 % 16:
             return False, "size %d" % len(pkt)
-        if pkt[0] != 0x15 or pkt[1] != 0x40:
+        if pkt[0] != 0x15 or pkt[1] != path_len:
             return False, "header %02x/%02x" % (pkt[0], pkt[1])
         hdr = pkt[2:]
     if hdr[0] != hashlib.sha256(SECRET).digest()[0]:
@@ -133,7 +140,8 @@ def check_packet(hexpkt, ts, text, scope=None):
     return True, "pkt=%d text=%r" % (len(pkt), text.decode("utf-8", "replace"))
 
 
-def run_case(name, chanraw, flags_a, flags_b, mode, text=b"Ping", chanvia="", scope=False):
+def run_case(name, chanraw, flags_a, flags_b, mode, text=b"Ping", chanvia="", scope=False,
+             query_dev=False, hash_bytes=2):
     shutil.rmtree(RUN, ignore_errors=True)
     os.makedirs(RUN)
     hub_port, pa, pb = free_port(), free_port(), free_port()
@@ -201,6 +209,13 @@ def run_case(name, chanraw, flags_a, flags_b, mode, text=b"Ping", chanvia="", sc
 
         threading.Thread(target=reader, daemon=True).start()
         time.sleep(0.5)
+        if query_dev:
+            # the client asks the primary for DEVICE_INFO; the hub snoops the reply and
+            # learns the node's path hash width before building a raw packet
+            sock.sendall(client_frame(bytes([0x16, 0x03])))
+            ok &= wait_for(lambda: any(r == -1 and i and i[0] == 0x0D for r, i in frames), 5)
+            ok &= wait_for(lambda: ("node 'NodeA': path hash width %d byte(s) (DEVICE_INFO)"
+                                    % hash_bytes) in read_text(LOG), 5)
         ts = int(time.time())
         if mode == "secondary":
             sock.sendall(client_frame(bytes([0xA2, 1, 0x1F, 0])))
@@ -267,7 +282,7 @@ def run_case(name, chanraw, flags_a, flags_b, mode, text=b"Ping", chanvia="", sc
                     detail.append("priority %r" % rx[0].get("priority"))
                 good, why = check_packet(rx[0].get("packet", ""), ts,
                                          ("%s: %s" % (sender_name, text.decode())).encode(),
-                                         SCOPE_KEY if scope else None)
+                                         SCOPE_KEY if scope else None, hash_bytes)
                 print("  packet %s (%s)" % ("ok" if good else "BAD", why))
                 if not good:
                     detail.append(why)
@@ -327,13 +342,17 @@ def main():
         ("chan+off", False, [], [], "off", b"Ping"),
         ("chan+toolong", True, [], [], "toolong", b"A" * 155),
         ("chan+refused", True, ["--raw-err-code", "3"], [], "refused", b"Ping"),
+        ("chan+hash1", True, ["--hash-mode", "1"], [], "primary", b"Ping", "", False, True, 1),
+        ("chan+hash3", True, ["--hash-mode", "3"], [], "primary", b"Ping", "", False, True, 3),
     ]
     ok = True
     for case in cases:
         name, on, fa, fb, mode, text = case[:6]
         chanvia = case[6] if len(case) > 6 else ""
         scope = case[7] if len(case) > 7 else False
-        ok &= run_case(name, on, fa, fb, mode, text, chanvia, scope)
+        query_dev = case[8] if len(case) > 8 else False
+        hash_bytes = case[9] if len(case) > 9 else 2
+        ok &= run_case(name, on, fa, fb, mode, text, chanvia, scope, query_dev, hash_bytes)
     print("ok=%d" % (1 if ok else 0))
     return 0 if ok else 1
 
